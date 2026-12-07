@@ -7,6 +7,8 @@ export interface Config {
   jwtSecret: string
   corsOrigins: string[]
   cookieSecure: boolean
+  /** 'none' lets a staging website on another domain keep its login (Chrome only). Never for real customers. */
+  cookieSameSite: 'Lax' | 'None'
   trustProxy: boolean
   /** console = print codes (dev). none = send nothing (tests). live = Termii SMS + Resend email. */
   notifier: 'console' | 'none' | 'live'
@@ -75,6 +77,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     jwtSecret: secret,
     corsOrigins: origins,
     cookieSecure: prod,
+    cookieSameSite: staging && env.STAGING_CROSS_SITE_COOKIES === 'true' ? 'None' : 'Lax',
     trustProxy: env.TRUST_PROXY === 'true',
     notifier,
     live: notifier === 'live'

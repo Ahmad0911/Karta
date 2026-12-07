@@ -90,3 +90,14 @@ describe('staging mode', () => {
     assert.equal(loadConfig({ NODE_ENV: 'development', STAGING: 'true' }).staging, false)
   })
 })
+
+describe('staging cross-site cookies', () => {
+  const base = { NODE_ENV: 'production', JWT_SECRET: 'x'.repeat(48), CORS_ORIGINS: 'https://karta.example', DATABASE_PATH: '/data/karta.db', NOTIFIER: 'console' }
+  it('is off by default and only available in staging', () => {
+    assert.equal(loadConfig({ ...base, STAGING: 'true' }).cookieSameSite, 'Lax')
+    assert.equal(loadConfig({ ...base, STAGING: 'true', STAGING_CROSS_SITE_COOKIES: 'true' }).cookieSameSite, 'None')
+    // Without STAGING the setting is ignored (and production would refuse console codes anyway).
+    assert.throws(() => loadConfig({ ...base, STAGING_CROSS_SITE_COOKIES: 'true' }), /must be "live"/)
+    assert.equal(loadConfig({ NODE_ENV: 'development', STAGING_CROSS_SITE_COOKIES: 'true' }).cookieSameSite, 'Lax')
+  })
+})

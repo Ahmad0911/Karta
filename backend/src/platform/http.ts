@@ -218,13 +218,13 @@ export function createHandler({ deps, router, authenticate }: AppOptions) {
       get sent() { return sent },
       json: send,
       setCookie(name, value, o = {}) {
-        const parts = [`${name}=${encodeURIComponent(value)}`, `Path=${o.path ?? '/'}`, 'HttpOnly', 'SameSite=Lax']
+        const parts = [`${name}=${encodeURIComponent(value)}`, `Path=${o.path ?? '/'}`, 'HttpOnly', `SameSite=${config.cookieSameSite}`]
         if (config.cookieSecure) parts.push('Secure')
         if (o.maxAgeSec !== undefined) parts.push(`Max-Age=${o.maxAgeSec}`)
         outCookies.push(parts.join('; '))
       },
       clearCookie(name, path = '/') {
-        outCookies.push(`${name}=; Path=${path}; HttpOnly; SameSite=Lax; Max-Age=0${config.cookieSecure ? '; Secure' : ''}`)
+        outCookies.push(`${name}=; Path=${path}; HttpOnly; SameSite=${config.cookieSameSite}; Max-Age=0${config.cookieSecure ? '; Secure' : ''}`)
       },
     }
 

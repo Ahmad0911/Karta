@@ -107,3 +107,12 @@ money**. The vendor then sees it as paid. The system never moves money by itself
 
 Admin → **Orders & refunds**. Orders that need you (a vendor declined, an item sold out, a customer paid twice) are listed
 first. Pick **Refund…**, confirm the amount and give a reason. The money goes back to the customer's card through Paystack.
+
+## 9. Testing with the default web addresses (no domain yet), Chrome only
+
+Sign-in cookies normally need the site and API on the same main domain. For a private rehearsal you can relax that:
+add `STAGING_CROSS_SITE_COOKIES=true` to the Railway variables (it only works while `STAGING=true`).
+
+- Works in **Chrome on a computer**. Safari, iPhones and privacy browsers (Brave, Firefox strict) block these cookies, so
+  sign-in will not stay.
+- **Never use it for real customers.** Buy a domain and put the site on `www` and the API on `api` instead.
