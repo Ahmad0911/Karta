@@ -23,7 +23,7 @@ So buy or use a domain (for example `karta.ng`) and plan two names: `www` for th
 4. **Variables** (see the two lists below).
 5. **Settings → Networking → Custom domain**: enter `api.yourdomain.com`. Railway shows a DNS record; add it where you
    bought your domain. Wait until Railway shows the domain as active.
-6. Check it: open `https://api.yourdomain.com/api/health`. You should see `{"ok":true}`.
+6. Check it: open `https://api.yourdomain.com/api/health`. You should see `{"status":"ok"}`.
 
 **That address is your "backend link".** Your site's setting is `VITE_API_URL=https://api.yourdomain.com/api`.
 
@@ -35,6 +35,7 @@ So buy or use a domain (for example `karta.ng`) and plan two names: `www` for th
 NODE_ENV=production
 STAGING=true
 NOTIFIER=console
+PORT=3000
 JWT_SECRET=<run:  openssl rand -hex 32   and paste the result>
 CORS_ORIGINS=https://www.yourdomain.com
 DATABASE_PATH=/data/karta.db
