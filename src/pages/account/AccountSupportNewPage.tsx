@@ -28,9 +28,9 @@ export default function AccountSupportNewPage() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
-    const r = create({ subject, category, message, orderId: orderId || undefined, requestId })
+    const r = await create({ subject, category, message, orderId: orderId || undefined, requestId })
     if (!r.ok) return setError(r.error)
     toast.success('Request sent. We’ll reply here.')
     navigate(`${base}/${r.data.id}`, { replace: true })

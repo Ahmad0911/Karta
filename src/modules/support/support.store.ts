@@ -5,6 +5,9 @@ import { uuid } from '@/lib/id'
 import { safeStorage } from '@/lib/safeStorage'
 import { useAuthStore } from '@/store/auth.store'
 import { useOrdersStore } from '@/modules/orders/orders.store'
+import { apiPost } from '@/lib/api'
+import { AUTH_API, errorText } from '@/store/auth.api'
+import { loadTickets, toTicket, type ApiConversation } from './remote'
 
 /* -------------------------------------------------------------------------- */
 /* Support tickets (MOCK of the support service)                              */
@@ -64,16 +67,22 @@ export const LIMITS = { maxOpen: 3, maxPerDay: 5, subject: [5, 120], body: [10, 
 
 type Result = { ok: true } | { ok: false; error: string }
 type CreateResult = { ok: true; data: SupportTicket } | { ok: false; error: string }
+/** Production builds talk to the server (a Promise); the demo store answers at once. `await` works for both. */
+type MaybeAsync<T> = T | Promise<T>
 
 interface State {
   tickets: SupportTicket[]
-  create: (i: { subject: string; category: TicketCategory; message: string; orderId?: string; requestId?: string }) => CreateResult
+  /** Production: true once the server's copy of the chats has been loaded this session. */
+  loaded: boolean
+  /** Production: reload this person's chats (or, for staff, the whole inbox) from the server. */
+  syncTickets: () => Promise<void>
+  create: (i: { subject: string; category: TicketCategory; message: string; orderId?: string; requestId?: string }) => MaybeAsync<CreateResult>
   /** Staff start a conversation with a customer or a vendor (for example about a custom request). */
-  staffStart: (i: { requesterEmail: string; requesterName: string; requesterRole: RequesterRole; subject: string; category: TicketCategory; message: string; requestId?: string }) => CreateResult
-  reply: (id: string, body: string) => Result
-  close: (id: string) => Result
-  staffReply: (id: string, body: string, opts?: { internal?: boolean; status?: TicketStatus }) => Result
-  staffSetStatus: (id: string, status: TicketStatus) => Result
+  staffStart: (i: { requesterEmail: string; requesterName: string; requesterRole: RequesterRole; subject: string; category: TicketCategory; message: string; requestId?: string }) => MaybeAsync<CreateResult>
+  reply: (id: string, body: string) => MaybeAsync<Result>
+  close: (id: string) => MaybeAsync<Result>
+  staffReply: (id: string, body: string, opts?: { internal?: boolean; status?: TicketStatus }) => MaybeAsync<Result>
+  staffSetStatus: (id: string, status: TicketStatus) => MaybeAsync<Result>
 }
 
 const now = () => new Date().toISOString()
@@ -95,8 +104,21 @@ export const useSupportStore = create<State>()(
         return u && t && norm(t.requesterEmail) === norm(u.email) ? t : undefined
       }
 
+      /** Production: show what the server holds. */
+      const syncNow = async () => {
+        const user = useAuthStore.getState().user
+        if (!AUTH_API || !user) return
+        try { set({ tickets: await loadTickets(user), loaded: true }) } catch { /* keep what we have; the next poll retries */ }
+      }
+      /** Run a server call, then refresh the chats so the screen shows what really happened. */
+      const viaServer = async <T,>(run: () => Promise<T>): Promise<T | { ok: false; error: string }> => {
+        try { const out = await run(); await syncNow(); return out } catch (e) { return { ok: false, error: errorText(e) } }
+      }
+
       return {
         tickets: [],
+        loaded: false,
+        syncTickets: syncNow,
 
         create: ({ subject, category, message, orderId, requestId }) => {
           const u = useAuthStore.getState().user
@@ -110,6 +132,14 @@ export const useSupportStore = create<State>()(
 
           const role: RequesterRole = u.role === 'vendor' ? 'vendor' : 'customer'
           if (u.role === 'admin' || u.role === 'super_admin') return { ok: false, error: 'Staff reply from the support inbox.' }
+
+          if (AUTH_API) {
+            // The server enforces its own limits; a custom request isn't on the server yet, so it isn't linked.
+            return viaServer(async () => {
+              const c = await apiPost<ApiConversation>('/conversations', { subject: sub, category, message: body, ...(orderId && role === 'customer' ? { orderId } : {}) })
+              return { ok: true as const, data: toTicket(c, u) }
+            }) as Promise<CreateResult>
+          }
 
           if (orderId && role === 'customer') {
             const order = useOrdersStore.getState().orders.find((o) => o.id === orderId)
@@ -142,6 +172,11 @@ export const useSupportStore = create<State>()(
         },
 
         reply: (id, body) => {
+          if (AUTH_API) {
+            const text = body.trim()
+            if (text.length < 2 || text.length > LIMITS.body[1]) return { ok: false, error: 'Write a message of up to 2,000 characters.' }
+            return viaServer(async () => { await apiPost(`/conversations/${id}/messages`, { message: text }); return { ok: true as const } })
+          }
           const t = mineOnly(id)
           if (!t) return { ok: false, error: 'Request not found.' }
           if (t.status === 'closed') return { ok: false, error: 'This request is closed. Please start a new one.' }
@@ -154,6 +189,7 @@ export const useSupportStore = create<State>()(
         },
 
         close: (id) => {
+          if (AUTH_API) return viaServer(async () => { await apiPost(`/conversations/${id}/close`); return { ok: true as const } })
           const t = mineOnly(id)
           if (!t) return { ok: false, error: 'Request not found.' }
           if (t.status === 'closed') return { ok: true }
@@ -162,6 +198,16 @@ export const useSupportStore = create<State>()(
         },
 
         staffReply: (id, body, opts) => {
+          if (AUTH_API) {
+            const text = body.trim()
+            if (text.length < 2 || text.length > LIMITS.body[1]) return { ok: false, error: 'Write a message of up to 2,000 characters.' }
+            return viaServer(async () => {
+              await apiPost(`/admin/conversations/${id}/messages`, { message: text, internal: opts?.internal || undefined })
+              // The server marks it "waiting for the customer"; honour a different choice (e.g. reply and resolve).
+              if (!opts?.internal && opts?.status && opts.status !== 'pending') await apiPost(`/admin/conversations/${id}/status`, { status: opts.status })
+              return { ok: true as const }
+            })
+          }
           if (!isStaff()) return { ok: false, error: 'Only Karta staff can reply to support requests.' }
           const t = find(id)
           if (!t) return { ok: false, error: 'Request not found.' }
@@ -177,6 +223,14 @@ export const useSupportStore = create<State>()(
         },
 
         staffStart: ({ requesterEmail, requesterName, requesterRole, subject, category, message, requestId }) => {
+          if (AUTH_API) {
+            const sub = subject.trim().replace(/\s+/g, ' ')
+            return viaServer(async () => {
+              const c = await apiPost<ApiConversation>('/admin/conversations', { requesterEmail, subject: sub, category, message: message.trim() })
+              return { ok: true as const, data: toTicket({ ...c, requesterName: c.requesterName ?? requesterName, requesterRole: c.requesterRole ?? requesterRole, requestId: c.requestId ?? null }, useAuthStore.getState().user!) }
+            }) as Promise<CreateResult>
+          }
+          void requestId
           if (!isStaff()) return { ok: false, error: 'Only Karta staff can start a conversation.' }
           const sub = subject.trim().replace(/\s+/g, ' ')
           const body = message.trim()
@@ -201,6 +255,7 @@ export const useSupportStore = create<State>()(
         },
 
         staffSetStatus: (id, status) => {
+          if (AUTH_API) return viaServer(async () => { await apiPost(`/admin/conversations/${id}/status`, { status }); return { ok: true as const } })
           if (!isStaff()) return { ok: false, error: 'Only Karta staff can change a request’s status.' }
           if (!find(id)) return { ok: false, error: 'Request not found.' }
           update(id, (x) => ({ ...x, status }))
@@ -212,6 +267,8 @@ export const useSupportStore = create<State>()(
       name: 'karta-support',
       version: 2,
       storage: createJSONStorage(() => safeStorage),
+      // Production keeps nothing in the browser: private conversations live only on the server.
+      partialize: (state) => (AUTH_API ? ({ tickets: [] } as unknown as typeof state) : state),
       migrate: (persisted) => {
         const st = persisted as { tickets?: SupportTicket[] }
         return { ...st, tickets: (st.tickets ?? []).map((t) => ({ ...t, requesterRole: t.requesterRole ?? 'customer' })) } as never

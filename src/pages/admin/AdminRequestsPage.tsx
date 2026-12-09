@@ -40,10 +40,10 @@ export default function AdminRequestsPage() {
 
   const reset = () => { setOpen(null); setVendorEmail(''); setPrice(''); setDays(''); setNote(''); setReason(''); setError('') }
 
-  const messageCustomer = (r: CustomRequest) => {
+  const messageCustomer = async (r: CustomRequest) => {
     const t = useSupportStore.getState().tickets.find((x) => x.requestId === r.id && x.requesterRole === 'customer')
     if (t) return navigate('/admin/support')
-    const res = staffStart({
+    const res = await staffStart({
       requesterEmail: r.customerEmail, requesterName: r.customerLabel, requesterRole: 'customer', category: 'request', requestId: r.id,
       subject: `Your request ${r.number}: ${r.title}`.slice(0, 120),
       message: `Hi ${r.customerLabel.split(' ')[0]}, this is the Karta team about your request “${r.title}”. We’re looking for the right maker and will update you here. Is there anything you’d like to add or change?`,
@@ -53,10 +53,10 @@ export default function AdminRequestsPage() {
     navigate('/admin/support')
   }
 
-  const messageVendor = (r: CustomRequest) => {
+  const messageVendor = async (r: CustomRequest) => {
     const v = vendors.find((x) => x.email === vendorEmail)
     if (!v) return setError('Choose a vendor first.')
-    const res = staffStart({
+    const res = await staffStart({
       requesterEmail: v.email, requesterName: v.workspace.profile.business.name || v.email, requesterRole: 'vendor', category: 'request',
       subject: `Custom piece ${r.number}: ${r.title}`.slice(0, 120),
       message: [

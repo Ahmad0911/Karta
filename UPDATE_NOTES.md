@@ -142,3 +142,10 @@ review/recommendation thresholds, starting trust score.
   for review. Vendors see only completed payouts. Money is never moved automatically.
 - **Refunds**: Admin → Orders & refunds lists what needs attention first (vendor declined, sold out, paid twice) and refunds
   through Paystack, never above what was paid.
+
+## Karta chat on the server (production builds)
+
+- Customers (`/account/support`), vendors (`/vendor/support`) and staff (Admin → Inbox) now use `/api/conversations`.
+  Chats refresh every 20 seconds while the tab is open. Nothing about a chat is kept in the browser.
+- Internal staff notes never reach the customer or vendor; a vendor can't write into a customer's chat or the other way round.
+- Not linked yet: a chat can't be attached to a custom request until requests move to the server (next step).

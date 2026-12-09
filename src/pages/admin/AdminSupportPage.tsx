@@ -5,6 +5,7 @@ import { Card, EmptyState, PageHeader, inputClass } from '@/components/portal/ui
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import Thread from '@/modules/support/Thread'
 import { useSupportStore, type TicketStatus } from '@/modules/support/support.store'
+import { useSupportSync } from '@/modules/support/remote'
 
 type Tab = TicketStatus | 'all'
 const TABS: { id: Tab; label: string }[] = [
@@ -18,6 +19,7 @@ const TABS: { id: Tab; label: string }[] = [
 export default function AdminSupportPage() {
   useDocumentTitle('Support inbox')
 
+  useSupportSync()
   const all = useSupportStore((s) => s.tickets)
   const [tab, setTab] = useState<Tab>('open')
   const [q, setQ] = useState('')

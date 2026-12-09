@@ -26,6 +26,7 @@ const { useVendorStore } = await import('@/modules/vendors/store/vendor.store')
 const { useAdminVendors } = await import('@/modules/vendors/store/adminRemote')
 const { useRemoteCatalogStore } = await import('@/modules/catalog/remote')
 const { apiPost, API_BASE } = await import('@/lib/api')
+const { useSupportStore } = await import('@/modules/support/support.store')
 const A = () => useAuthStore.getState(), V = () => useVendorStore.getState()
 const tag = Date.now().toString(36)
 const PW = 'Cedar-Lantern-Quartz-81'
@@ -99,6 +100,39 @@ await useRemoteCatalogStore.getState().load(true)
 const p = useRemoteCatalogStore.getState().byId[pid]
 ok('it is in the public catalogue, in naira, with the vendor’s business name', p?.price === 450000 && p.vendor.name === `Ade Woodworks ${tag}` && p.vendor.trustScore === 72, JSON.stringify(p))
 ok('the vendor’s email is not exposed anywhere in it', !JSON.stringify(p).includes(vEmail))
+
+console.log('\nKarta chat: vendor and customer each talk to Karta, never to each other')
+const T = () => useSupportStore.getState()
+who = 'vendor'; await A().login(vEmail, PW)
+const vChat = await T().create({ subject: 'When is my first payout?', category: 'payment', message: 'Hello Karta, how do payouts work for new vendors?' })
+ok('the vendor opens a chat with Karta', vChat.ok && vChat.data.requesterRole === 'vendor', vChat.error)
+
+who = 'customer'
+const cEmail = `chi-${tag}@mail.com`
+await A().register({ name: 'Chidinma Okafor', email: cEmail, phone: phone(), password: PW, role: 'customer' })
+const cChat = await T().create({ subject: 'About my custom sofa', category: 'other', message: 'Can the colour be changed to sand?' })
+ok('the customer opens their own chat', cChat.ok && cChat.data.requesterRole === 'customer', cChat.error)
+await T().syncTickets()
+ok('the customer sees only their own chat', T().tickets.length === 1 && T().tickets[0].subject === 'About my custom sofa')
+
+who = 'admin'; await A().login('admin@karta.test', PW); await T().syncTickets()
+ok('staff see both, each labelled', T().tickets.some(t => t.requesterRole === 'vendor' && t.requesterEmail === vEmail) && T().tickets.some(t => t.requesterRole === 'customer' && t.requesterEmail === cEmail))
+const toCust = T().tickets.find(t => t.requesterEmail === cEmail)
+ok('staff reply to the customer', (await T().staffReply(toCust.id, 'Yes, sand is no problem.')).ok)
+await T().staffReply(toCust.id, 'Internal: customer is a repeat buyer.', { internal: true })
+const toVend = T().tickets.find(t => t.requesterEmail === vEmail)
+ok('staff reply to the vendor', (await T().staffReply(toVend.id, 'Payouts are made 7 days after delivery.')).ok)
+
+who = 'customer'; await A().login(cEmail, PW); await T().syncTickets()
+const mine = T().tickets[0]
+ok('the customer sees Karta’s reply and no internal note', mine.messages.some(m => m.from === 'staff' && /sand/.test(m.body)) && !mine.messages.some(m => m.internal) && !JSON.stringify(mine).includes('repeat buyer'))
+ok('the customer never sees the vendor’s chat', T().tickets.every(t => t.requesterEmail === cEmail))
+ok('the status says it is the customer’s turn', mine.status === 'pending')
+
+who = 'vendor'; await A().login(vEmail, PW); await T().syncTickets()
+ok('the vendor sees only their own chat and Karta’s answer', T().tickets.length === 1 && T().tickets[0].requesterEmail === vEmail && /7 days/.test(T().tickets[0].messages.at(-1).body))
+const sneaky = await T().reply(toCust.id, 'Hi, I am messaging a customer')
+ok('a vendor cannot write into a customer’s chat', !sneaky.ok)
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

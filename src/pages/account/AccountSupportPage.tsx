@@ -5,6 +5,7 @@ import { Card, EmptyState, PageHeader, StatusPill, primaryBtn } from '@/componen
 import { timeAgo } from '@/lib/date'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { CATEGORIES, STATUS, useSupportStore } from '@/modules/support/support.store'
+import { useSupportSync } from '@/modules/support/remote'
 import { useAuthStore } from '@/store/auth.store'
 
 export default function AccountSupportPage() {
@@ -12,6 +13,7 @@ export default function AccountSupportPage() {
   const isVendor = useLocation().pathname.startsWith('/vendor')
   const base = isVendor ? '/vendor/support' : '/account/support'
 
+  useSupportSync()
   const me = useAuthStore((s) => s.user)!.email.trim().toLowerCase()
   const all = useSupportStore((s) => s.tickets)
   const mine = all.filter((t) => t.requesterEmail === me)

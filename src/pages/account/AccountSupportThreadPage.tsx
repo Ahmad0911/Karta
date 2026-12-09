@@ -5,6 +5,8 @@ import { Card } from '@/components/portal/ui'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import Thread from '@/modules/support/Thread'
 import { useSupportStore } from '@/modules/support/support.store'
+import { useSupportSync } from '@/modules/support/remote'
+import { AUTH_API } from '@/store/auth.api'
 import { useAuthStore } from '@/store/auth.store'
 
 export default function AccountSupportThreadPage() {
@@ -13,7 +15,12 @@ export default function AccountSupportThreadPage() {
   const base = isVendor ? '/vendor/support' : '/account/support'
   const me = useAuthStore((s) => s.user)!.email.trim().toLowerCase()
   const ticket = useSupportStore((s) => s.tickets.find((t) => t.id === id))
+  const loaded = useSupportStore((s) => s.loaded)
+  useSupportSync()
   useDocumentTitle(ticket ? ticket.number : 'Support')
+
+  // Production: don't bounce the person away while the chats are still loading.
+  if (AUTH_API && !ticket && !loaded) return <p className="py-12 text-center text-sm text-[#151b1c]/55">Loading…</p>
 
   // Someone else’s request looks exactly like a missing one.
   if (!ticket || ticket.requesterEmail !== me) return <Navigate to={base} replace />

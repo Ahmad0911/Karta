@@ -8,6 +8,7 @@ import { useAllVendors } from '@/modules/vendors/hooks/useAllVendors'
 import { useApplicationsStore } from '@/modules/logistics/applications.store'
 import { useReturnsStore } from '@/modules/returns/returns.store'
 import { useSupportStore } from '@/modules/support/support.store'
+import { useSupportSync } from '@/modules/support/remote'
 
 export default function AdminLayout() {
   const user = useAuthStore((s) => s.user)!
@@ -15,6 +16,7 @@ export default function AdminLayout() {
   const applications = useApplicationsStore((s) => s.byEmail)
   const returns = useReturnsStore((s) => s.returns)
   const tickets = useSupportStore((s) => s.tickets)
+  useSupportSync()
 
   const nav = useMemo<PortalNavItem[]>(() => {
     const waiting = vendors.filter((v) => v.workspace.profile.status === 'under_review').length

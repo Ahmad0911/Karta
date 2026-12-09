@@ -15,8 +15,12 @@ export default function Thread({ ticket, viewer }: { ticket: SupportTicket; view
   const meta = STATUS[ticket.status]
   const closed = ticket.status === 'closed'
 
-  const send = (status?: TicketStatus) => {
-    const r = viewer === 'staff' ? store.staffReply(ticket.id, text, { internal, status }) : store.reply(ticket.id, text)
+  const [busy, setBusy] = useState(false)
+
+  const send = async (status?: TicketStatus) => {
+    setBusy(true)
+    const r = await (viewer === 'staff' ? store.staffReply(ticket.id, text, { internal, status }) : store.reply(ticket.id, text))
+    setBusy(false)
     if (!r.ok) return setError(r.error)
     setText('')
     setInternal(false)
@@ -24,8 +28,8 @@ export default function Thread({ ticket, viewer }: { ticket: SupportTicket; view
     toast.success(internal ? 'Internal note saved' : 'Message sent')
   }
 
-  const setStatus = (s: TicketStatus) => {
-    const r = store.staffSetStatus(ticket.id, s)
+  const setStatus = async (s: TicketStatus) => {
+    const r = await store.staffSetStatus(ticket.id, s)
     if (r.ok) toast.success(`Marked ${STATUS[s].label.toLowerCase()}`)
     else toast.error(r.error)
   }
@@ -71,14 +75,14 @@ export default function Thread({ ticket, viewer }: { ticket: SupportTicket; view
             )}
 
             <div className="flex flex-wrap justify-end gap-2">
-              {viewer === 'requester' && !closed && <button type="button" className={secondaryBtn} onClick={() => { store.close(ticket.id); toast.success('Request closed') }}>Close request</button>}
+              {viewer === 'requester' && !closed && <button type="button" className={secondaryBtn} onClick={async () => { const r = await store.close(ticket.id); if (r.ok) toast.success('Request closed'); else toast.error(r.error) }}>Close request</button>}
               {viewer === 'staff' && (
                 <>
                   {ticket.status !== 'closed' && <button type="button" className={dangerBtn} onClick={() => setStatus('closed')}>Close</button>}
                   {ticket.status !== 'resolved' && ticket.status !== 'closed' && <button type="button" className={secondaryBtn} onClick={() => setStatus('resolved')}>Mark resolved</button>}
                 </>
               )}
-              <button type="button" className={primaryBtn} disabled={text.trim().length < 2} onClick={() => send(viewer === 'staff' ? 'pending' : undefined)}>
+              <button type="button" className={primaryBtn} disabled={busy || text.trim().length < 2} onClick={() => send(viewer === 'staff' ? 'pending' : undefined)}>
                 {viewer === 'staff' ? (internal ? 'Save note' : 'Send reply') : 'Send'}
               </button>
             </div>
