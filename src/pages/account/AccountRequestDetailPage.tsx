@@ -8,6 +8,8 @@ import { formatNaira } from '@/lib/format'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import RequestSummary from '@/modules/requests/RequestSummary'
 import { useRequestsStore } from '@/modules/requests/requests.store'
+import { useRequestsSync } from '@/modules/requests/remote'
+import { AUTH_API } from '@/store/auth.api'
 import { useAuthStore } from '@/store/auth.store'
 import { toast } from '@/store/toast.store'
 
@@ -16,17 +18,22 @@ export default function AccountRequestDetailPage() {
   const me = useAuthStore((s) => s.user)!.email.trim().toLowerCase()
   const r = useRequestsStore((s) => s.requests.find((x) => x.id === id))
   const store = useRequestsStore()
+  const loaded = useRequestsStore((s) => s.loaded)
+  useRequestsSync()
   const [now, setNow] = useState(Date.now())
 
   useDocumentTitle(r ? r.number : 'Request')
   useEffect(() => { store.sweep(); const t = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(t) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Production: don't bounce the person away while their requests are still loading.
+  if (AUTH_API && !r && !loaded) return <p className="py-12 text-center text-sm text-[#151b1c]/55">Loading…</p>
 
   // Someone else’s request looks exactly like a missing one.
   if (!r || r.customerEmail !== me) return <Navigate to="/account/requests" replace />
 
   const o = r.offer
   const hoursLeft = o ? Math.max(0, Math.ceil((+new Date(o.expiresAt) - now) / 3_600_000)) : 0
-  const act = (fn: () => { ok: boolean; error?: string }, msg: string) => { const x = fn(); x.ok ? toast.success(msg) : toast.error(x.error ?? 'Something went wrong.') }
+  const act = async (fn: () => { ok: boolean; error?: string } | Promise<{ ok: boolean; error?: string }>, msg: string) => { const x = await fn(); if (x.ok) toast.success(msg); else toast.error(x.error ?? 'Something went wrong.') }
 
   return (
     <main className="min-h-screen bg-[#f8f6f1] text-[#151b1c]">

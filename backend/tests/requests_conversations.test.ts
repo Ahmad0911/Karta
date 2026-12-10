@@ -43,6 +43,14 @@ describe('custom requests', () => {
     assert.equal((await c.post('/api/requests', { ...good, budgetMinKobo: 600, budgetMaxKobo: 300 })).status, 422)
     assert.equal((await c.post('/api/requests', good)).status, 201)
   })
+  it('keeps the category, room, timeframe and offer time the site shows', async () => {
+    const { c } = await customer()
+    const r = (await c.post('/api/requests', { ...good, categoryId: 'sofas', room: 'living', neededWithinDays: 45 })).body
+    assert.equal(r.categoryId, 'sofas'); assert.equal(r.room, 'living'); assert.equal(r.neededWithinDays, 45)
+    const v = await approvedVendor('Timeframe Shop')
+    await admin.post(`/api/admin/requests/${r.id}/offer`, offer(v.u.email))
+    assert.ok((await c.get(`/api/requests/${r.id}`)).body.offer.at, 'the time the offer was made is included')
+  })
   it('needs a verified phone and the customer role; allows 3 active at a time', async () => {
     const raw = await signUp(h)
     assert.equal((await raw.c.post('/api/requests', good)).status, 403)

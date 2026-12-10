@@ -149,3 +149,11 @@ review/recommendation thresholds, starting trust score.
   Chats refresh every 20 seconds while the tab is open. Nothing about a chat is kept in the browser.
 - Internal staff notes never reach the customer or vendor; a vendor can't write into a customer's chat or the other way round.
 - Not linked yet: a chat can't be attached to a custom request until requests move to the server (next step).
+
+## Custom requests on the server (production builds)
+
+- Customers post requests (photos upload to Cloudinary), Karta staff send the vendor's quote as an offer, the customer
+  accepts or declines. Accepting creates a private piece that only that customer can see and buy, at exactly the agreed
+  price. Paying for it marks the request "ordered". Nothing about requests is kept in the browser.
+- Vendors can never see a request or the customer behind it. Chats can now be linked to a request.
+- The server also stores category, room and timeframe (migration 006).

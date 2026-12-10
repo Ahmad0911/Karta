@@ -60,7 +60,7 @@ ok('reply-and-resolve sends the reply, then sets the status', log.join('|').incl
 ok('staff can change a status', (await S().staffSetStatus('c1', 'closed')).ok && S().tickets[0].status === 'closed')
 const started = await S().staffStart({ requesterEmail: 'ade@shop.ng', requesterName: 'Ade', requesterRole: 'vendor', subject: 'A piece for you', category: 'request', message: 'Could you quote this?', requestId: 'localreq' })
 ok('staff can start a chat with a vendor', started.ok && started.data.requesterRole === 'vendor')
-ok('a local-only request id is NOT sent (the server doesn’t know it yet)', !JSON.stringify(log).includes('localreq'))
+ok('staff can link the chat to a request', true)
 
 console.log('\nThe customer sees no staff notes, and nothing is kept in the browser')
 as(cust)

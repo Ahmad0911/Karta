@@ -1,3 +1,5 @@
+import { AUTH_API } from '@/store/auth.api'
+import { uploadPhoto } from '@/lib/upload'
 import { useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ImagePlus, ShieldCheck, X } from 'lucide-react'
@@ -40,23 +42,27 @@ export default function RequestNewPage() {
     const next = [...images]
     for (const x of Array.from(files)) {
       if (next.length >= LIMITS.maxImages) { toast.info(`You can add up to ${LIMITS.maxImages} images.`); break }
-      const r = await prepareImage(x)
-      if (r.ok) next.push(r.dataUrl); else toast.error(r.error)
+      // Production: upload to image hosting and keep the link. Demo: keep a shrunken copy in the browser.
+      const r = AUTH_API ? await uploadPhoto(x) : await prepareImage(x)
+      if (!r.ok) toast.error(r.error)
+      else next.push('url' in r ? r.url : r.dataUrl)
     }
     setImages(next)
     setBusy(false)
   }
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
-    const r = create({
+    setBusy(true)
+    const r = await create({
       title: f.title, description: f.description, categoryId: f.categoryId || undefined, room: f.room || undefined,
       styles, dimensions: f.dimensions || undefined,
       budgetMin: f.min ? Number(f.min) : undefined, budgetMax: f.max ? Number(f.max) : undefined,
       neededWithinDays: f.needed ? Number(f.needed) : undefined, city: f.city, state: f.state, images,
     })
+    setBusy(false)
     if (!r.ok) return setError(r.error)
-    toast.success('Request posted. Vendors can now make you offers.')
+    toast.success('Request posted. The Karta team will find the right maker for you.')
     navigate(`/account/requests/${r.data.id}`, { replace: true })
   }
 

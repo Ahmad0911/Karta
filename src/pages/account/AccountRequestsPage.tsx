@@ -8,6 +8,7 @@ import { formatNaira } from '@/lib/format'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { REQUEST_STATUS } from '@/modules/requests/RequestSummary'
 import { useRequestsStore } from '@/modules/requests/requests.store'
+import { useRequestsSync } from '@/modules/requests/remote'
 import { useAuthStore } from '@/store/auth.store'
 
 export default function AccountRequestsPage() {
@@ -16,6 +17,7 @@ export default function AccountRequestsPage() {
   const me = useAuthStore((s) => s.user)!.email.trim().toLowerCase()
   const all = useRequestsStore((s) => s.requests)
   const sweep = useRequestsStore((s) => s.sweep)
+  useRequestsSync()
   useEffect(() => sweep(), [sweep])
 
   const mine = all.filter((r) => r.customerEmail === me)

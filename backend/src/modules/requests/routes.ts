@@ -6,6 +6,7 @@ import { conflict, forbidden, notFound, tooMany, unprocessable } from '../../pla
 import { requireRole, staffOnly, type Router } from '../../platform/http.ts'
 import { array, int, oneOf, optional, parse, str } from '../../platform/validate.ts'
 import { audit } from '../audit/audit.ts'
+import { isOurImage } from '../uploads/routes.ts'
 import { CONTACT_MESSAGE, LIMITS, containsContactInfo } from './rules.ts'
 
 interface RequestRow {
@@ -13,6 +14,7 @@ interface RequestRow {
   images: string; city: string; state: string; budget_min_kobo: number | null; budget_max_kobo: number | null
   offer_vendor_id: string | null; offer_price_kobo: number | null; offer_days: number | null; offer_note: string | null; offer_at: string | null; offer_expires_at: string | null
   declined_by: string; listing_id: string | null; removed_reason: string | null; created_at: string; updated_at: string
+  category_id: string | null; room: string | null; needed_within_days: number | null
 }
 const HOUR = 3_600_000
 const ACTIVE = ['open', 'claimed', 'accepted']
@@ -45,7 +47,8 @@ export function requestRoutes(router: Router, deps: Deps) {
   const customerDto = (r: RequestRow) => ({
     id: r.id, number: r.number, status: r.status, title: r.title, description: r.description, styles: JSON.parse(r.styles) as string[], dimensions: r.dimensions,
     images: JSON.parse(r.images) as string[], city: r.city, state: r.state, budgetMinKobo: r.budget_min_kobo, budgetMaxKobo: r.budget_max_kobo,
-    offer: r.offer_vendor_id ? { vendorName: vendorName(r.offer_vendor_id), priceKobo: r.offer_price_kobo, days: r.offer_days, note: r.offer_note, expiresAt: r.offer_expires_at, listingId: r.listing_id } : null,
+    categoryId: r.category_id, room: r.room, neededWithinDays: r.needed_within_days,
+    offer: r.offer_vendor_id ? { vendorName: vendorName(r.offer_vendor_id), priceKobo: r.offer_price_kobo, days: r.offer_days, note: r.offer_note, at: r.offer_at, expiresAt: r.offer_expires_at, listingId: r.listing_id } : null,
     removedReason: r.status === 'removed' ? r.removed_reason : null, createdAt: r.created_at, updatedAt: r.updated_at,
     events: all<{ at: string; by_role: string; action: string; note: string | null }>(db, 'SELECT at,by_role,action,note FROM request_events WHERE request_id = ? ORDER BY at', r.id).map((e) => ({ at: e.at, by: e.by_role, action: e.action, note: e.note })),
   })
@@ -64,9 +67,11 @@ export function requestRoutes(router: Router, deps: Deps) {
       styles: optional(array(str({ max: 40 }), { max: 6 })), dimensions: optional(str({ max: 120 })),
       images: optional(array(str({ max: 400 }), { max: LIMITS.maxImages })),
       city: str({ min: 2, max: 80 }), state: str({ min: 2, max: 40 }),
+      categoryId: optional(str({ max: 40 })), room: optional(str({ max: 40 })), neededWithinDays: optional(int({ min: 1, max: 365 })),
       budgetMinKobo: optional(int({ min: 0, max: 5_000_000_000 })), budgetMaxKobo: optional(int({ min: 0, max: 5_000_000_000 })),
     }, ctx.body)
     for (const f of ['title', 'description', 'dimensions'] as const) if (b[f] && containsContactInfo(b[f] as string)) throw unprocessable(f, CONTACT_MESSAGE)
+    if ((b.images ?? []).some((u) => !isOurImage(deps, u))) throw unprocessable('images', 'Please upload photos with the Karta uploader.')
     if (b.budgetMinKobo !== undefined && b.budgetMaxKobo !== undefined && b.budgetMaxKobo < b.budgetMinKobo) throw unprocessable('budgetMaxKobo', 'The maximum can’t be below the minimum.')
 
     const wait = limiter.check(`request:${user.id}`, 10, 3_600_000)
@@ -80,8 +85,8 @@ export function requestRoutes(router: Router, deps: Deps) {
 
       const id = newId()
       const total = get<{ n: number }>(db, 'SELECT COUNT(*) AS n FROM custom_requests')!.n
-      run(db, `INSERT INTO custom_requests (id,number,customer_id,status,title,description,styles,dimensions,images,city,state,budget_min_kobo,budget_max_kobo,created_at,updated_at) VALUES (?,?,?,'open',?,?,?,?,?,?,?,?,?,?,?)`,
-        id, `REQ-${1001 + total}`, user.id, b.title, b.description, JSON.stringify(b.styles ?? []), b.dimensions, JSON.stringify(b.images ?? []), b.city, b.state, b.budgetMinKobo, b.budgetMaxKobo, now(), now())
+      run(db, `INSERT INTO custom_requests (id,number,customer_id,status,title,description,styles,dimensions,images,city,state,budget_min_kobo,budget_max_kobo,category_id,room,needed_within_days,created_at,updated_at) VALUES (?,?,?,'open',?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        id, `REQ-${1001 + total}`, user.id, b.title, b.description, JSON.stringify(b.styles ?? []), b.dimensions, JSON.stringify(b.images ?? []), b.city, b.state, b.budgetMinKobo, b.budgetMaxKobo, b.categoryId, b.room, b.neededWithinDays, now(), now())
       event(id, 'customer', 'Request posted')
       audit(deps, ctx, { action: 'request.created', entityType: 'request', entityId: id })
       ctx.json(201, customerDto(get<RequestRow>(db, 'SELECT * FROM custom_requests WHERE id = ?', id) as RequestRow))

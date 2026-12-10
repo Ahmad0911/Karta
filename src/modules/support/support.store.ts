@@ -134,9 +134,9 @@ export const useSupportStore = create<State>()(
           if (u.role === 'admin' || u.role === 'super_admin') return { ok: false, error: 'Staff reply from the support inbox.' }
 
           if (AUTH_API) {
-            // The server enforces its own limits; a custom request isn't on the server yet, so it isn't linked.
+            // The server enforces its own limits and checks the order/request really belong to this customer.
             return viaServer(async () => {
-              const c = await apiPost<ApiConversation>('/conversations', { subject: sub, category, message: body, ...(orderId && role === 'customer' ? { orderId } : {}) })
+              const c = await apiPost<ApiConversation>('/conversations', { subject: sub, category, message: body, ...(role === 'customer' ? { ...(orderId ? { orderId } : {}), ...(requestId ? { requestId } : {}) } : {}) })
               return { ok: true as const, data: toTicket(c, u) }
             }) as Promise<CreateResult>
           }
@@ -226,11 +226,10 @@ export const useSupportStore = create<State>()(
           if (AUTH_API) {
             const sub = subject.trim().replace(/\s+/g, ' ')
             return viaServer(async () => {
-              const c = await apiPost<ApiConversation>('/admin/conversations', { requesterEmail, subject: sub, category, message: message.trim() })
+              const c = await apiPost<ApiConversation>('/admin/conversations', { requesterEmail, subject: sub, category, message: message.trim(), ...(requestId ? { requestId } : {}) })
               return { ok: true as const, data: toTicket({ ...c, requesterName: c.requesterName ?? requesterName, requesterRole: c.requesterRole ?? requesterRole, requestId: c.requestId ?? null }, useAuthStore.getState().user!) }
             }) as Promise<CreateResult>
           }
-          void requestId
           if (!isStaff()) return { ok: false, error: 'Only Karta staff can start a conversation.' }
           const sub = subject.trim().replace(/\s+/g, ' ')
           const body = message.trim()

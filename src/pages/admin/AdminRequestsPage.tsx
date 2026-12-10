@@ -8,6 +8,7 @@ import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { useAllVendors } from '@/modules/vendors/hooks/useAllVendors'
 import RequestSummary, { REQUEST_STATUS, budgetText } from '@/modules/requests/RequestSummary'
 import { useRequestsStore } from '@/modules/requests/requests.store'
+import { useRequestsSync } from '@/modules/requests/remote'
 import type { CustomRequest } from '@/modules/requests/types'
 import { useSupportStore } from '@/modules/support/support.store'
 import { toast } from '@/store/toast.store'
@@ -22,6 +23,7 @@ export default function AdminRequestsPage() {
   useDocumentTitle('Custom requests')
 
   const navigate = useNavigate()
+  useRequestsSync()
   const all = useRequestsStore((s) => s.requests)
   const remove = useRequestsStore((s) => s.adminRemove)
   const adminOffer = useRequestsStore((s) => s.adminOffer)
@@ -76,15 +78,15 @@ export default function AdminRequestsPage() {
     navigate('/admin/support')
   }
 
-  const sendOffer = (id: string) => {
-    const res = adminOffer(id, { vendorEmail, price: Number(price), days: Number(days), note })
+  const sendOffer = async (id: string) => {
+    const res = await adminOffer(id, { vendorEmail, price: Number(price), days: Number(days), note })
     if (!res.ok) return setError(res.error)
     toast.success('Offer sent to the customer')
     reset()
   }
 
-  const doRemove = (id: string) => {
-    const res = remove(id, reason)
+  const doRemove = async (id: string) => {
+    const res = await remove(id, reason)
     if (!res.ok) return setError(res.error)
     toast.success('Request removed')
     reset()

@@ -27,6 +27,7 @@ const { useAdminVendors } = await import('@/modules/vendors/store/adminRemote')
 const { useRemoteCatalogStore } = await import('@/modules/catalog/remote')
 const { apiPost, API_BASE } = await import('@/lib/api')
 const { useSupportStore } = await import('@/modules/support/support.store')
+const { useRequestsStore } = await import('@/modules/requests/requests.store')
 const A = () => useAuthStore.getState(), V = () => useVendorStore.getState()
 const tag = Date.now().toString(36)
 const PW = 'Cedar-Lantern-Quartz-81'
@@ -133,6 +134,48 @@ who = 'vendor'; await A().login(vEmail, PW); await T().syncTickets()
 ok('the vendor sees only their own chat and Karta’s answer', T().tickets.length === 1 && T().tickets[0].requesterEmail === vEmail && /7 days/.test(T().tickets[0].messages.at(-1).body))
 const sneaky = await T().reply(toCust.id, 'Hi, I am messaging a customer')
 ok('a vendor cannot write into a customer’s chat', !sneaky.ok)
+
+console.log('\nCustom request: customer → Karta → vendor quote → customer buys a private piece')
+const Q = () => useRequestsStore.getState()
+who = 'customer'; await A().login(cEmail, PW); await verifyBoth()
+const made = await Q().create({ title: 'Curved walnut sofa in sand', description: 'A curved three-seater sofa with walnut legs and a washable sand linen cover.', styles: ['Modern'], city: 'Abuja', state: 'FCT (Abuja)', images: [], budgetMin: 300000, budgetMax: 600000, categoryId: 'sofas', room: 'living', neededWithinDays: 45 })
+ok('a verified customer posts a request', made.ok, made.error)
+ok('it comes back from the server with the details intact', made.data.number.startsWith('REQ-') && made.data.categoryId === 'sofas' && made.data.budgetMax === 600000 && made.data.neededWithinDays === 45)
+const reqId = made.data.id
+
+who = 'vendor'; await A().login(vEmail, PW)
+const vSees = await fetch(`${API_BASE}/requests`, { headers: { 'x-karta-client': 'web' } })
+ok('a vendor cannot see any request', vSees.status === 403)
+
+who = 'admin'; await A().login('admin@karta.test', PW); await Q().syncRequests()
+const adminRow = Q().requests.find(r => r.id === reqId)
+ok('staff see it with the customer’s details', adminRow?.customerEmail === cEmail)
+const offered = await Q().adminOffer(reqId, { vendorEmail: vEmail, price: 450000, days: 21, note: 'Solid walnut with a washable sand cover, made to your photo.' })
+ok('staff send the vendor’s quote as an offer', offered.ok, offered.error)
+ok('staff cannot offer through a note with contact details', !(await Q().adminOffer(reqId, { vendorEmail: vEmail, price: 400000, days: 14, note: 'WhatsApp me for a better price' })).ok)
+
+who = 'customer'; await A().login(cEmail, PW); await Q().syncRequests()
+const claimed = Q().requests.find(r => r.id === reqId)
+ok('the customer sees the offer: price, days and the vendor’s business name only', claimed.status === 'claimed' && claimed.offer.price === 450000 && claimed.offer.days === 21 && claimed.offer.vendorName === `Ade Woodworks ${tag}` && !JSON.stringify(claimed).includes(vEmail))
+const accepted = await Q().respond(reqId, 'accept')
+ok('the customer accepts', accepted.ok, accepted.error)
+const lid = Q().requests.find(r => r.id === reqId).offer.listingId
+ok('a private piece now exists for them', Q().requests.find(r => r.id === reqId).status === 'accepted' && !!lid)
+
+await useRemoteCatalogStore.getState().fetchOne(lid)
+const piece = useRemoteCatalogStore.getState().byId[lid]
+ok('the customer can open it, at exactly the agreed price', piece?.price === 450000, JSON.stringify(piece))
+const orderRes = await apiPost('/orders', { lines: [{ listingId: lid, qty: 1 }], ship: { state: 'FCT (Abuja)', city: 'Abuja', address: '12 Example Street, Wuse' } })
+ok('they can start an order for it, and the server prices it', orderRes.subtotalKobo === 45_000_000, JSON.stringify(orderRes))
+const chat = await useSupportStore.getState().create({ subject: 'Question about my sofa', category: 'request', message: 'Could the cover be slightly darker?', requestId: reqId })
+ok('they can message Karta about this request', chat.ok && chat.data.requestId === reqId, chat.error)
+
+who = 'shopper'
+const stranger = await fetch(`${API_BASE}/catalog/${lid}`)
+ok('nobody else can see the private piece', stranger.status === 404)
+who = 'vendor'; await A().login(vEmail, PW)
+const vendorProducts = await (await fetch(`${API_BASE}/vendor/listings`)).json()
+ok('it is not mixed into the vendor’s own product list', !vendorProducts.listings.some(l => l.id === lid))
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
