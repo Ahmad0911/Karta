@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { FlaskConical } from 'lucide-react'
 
 import Field from '@/components/ui/Field'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { CODE_RULES, getVerificationProvider } from '@/modules/verification'
+import { AUTH_API, requestPasswordReset, resetPasswordWithCode } from '@/store/auth.api'
 import { useAuthStore } from '@/store/auth.store'
 import { toast } from '@/store/toast.store'
 
@@ -23,15 +24,35 @@ export default function ForgotPasswordPage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [devCode, setDevCode] = useState<string>()
+  // Seconds until another code may be requested (the server also enforces this).
+  const [wait, setWait] = useState(0)
+  useEffect(() => {
+    if (wait <= 0) return
+    const t = setTimeout(() => setWait((w) => w - 1), 1000)
+    return () => clearTimeout(t)
+  }, [wait])
 
   const send = async (e?: FormEvent) => {
     e?.preventDefault()
     if (busy) return
-    const provider = getVerificationProvider()
-    if (!provider) return setError('Password reset isn’t available yet. Please try again later.')
-
     setBusy(true)
     setError('')
+
+    if (AUTH_API) {
+      // The server answers the same way for every email, so this can't reveal who has an account.
+      const r = await requestPasswordReset(email)
+      setBusy(false)
+      if (!r.ok) return setError(r.error)
+      setDevCode(r.devCode)
+      setWait(CODE_RULES.resendMs / 1000)
+      return setStep('code')
+    }
+
+    const provider = getVerificationProvider()
+    if (!provider) {
+      setBusy(false)
+      return setError('Password reset isn’t available yet. Please try again later.')
+    }
 
     const known = Boolean(accounts[email.trim().toLowerCase()])
 
@@ -55,11 +76,19 @@ export default function ForgotPasswordPage() {
   const reset = async (e: FormEvent) => {
     e.preventDefault()
     if (busy) return
-    const provider = getVerificationProvider()
-    if (!provider) return
-
     setBusy(true)
     setError('')
+
+    if (AUTH_API) {
+      const r = await resetPasswordWithCode(email, code, pw)
+      setBusy(false)
+      if (!r.ok) return setError(r.error)
+      toast.success('Password updated. Please sign in.')
+      return navigate('/login', { replace: true })
+    }
+
+    const provider = getVerificationProvider()
+    if (!provider) return setBusy(false)
 
     const checked = await provider.confirm('email', email, code)
     if (!checked.ok) {
@@ -104,7 +133,12 @@ export default function ForgotPasswordPage() {
           </div>
           {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
           <button className="btn-dark w-full" disabled={busy || code.length !== CODE_RULES.length || !pw}>{busy ? 'Saving…' : 'Set new password'}</button>
-          <button type="button" className="w-full text-center text-sm text-ink/55 underline underline-offset-4" onClick={() => { setStep('email'); setCode(''); setError('') }}>Use a different email</button>
+          <div className="flex items-center justify-between text-sm text-ink/55">
+            <button type="button" className="underline underline-offset-4 disabled:no-underline disabled:opacity-60" disabled={busy || wait > 0} onClick={() => void send()}>
+              {wait > 0 ? `Resend code in ${wait}s` : 'Resend code'}
+            </button>
+            <button type="button" className="underline underline-offset-4" onClick={() => { setStep('email'); setCode(''); setError('') }}>Use a different email</button>
+          </div>
         </form>
       )}
 

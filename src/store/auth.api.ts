@@ -1,4 +1,4 @@
-import { API_BASE, ApiError } from '@/lib/api'
+import { API_BASE, ApiError, apiPost } from '@/lib/api'
 import type { User } from '@/types'
 
 /**
@@ -42,4 +42,27 @@ export function errorText(e: unknown): string {
     return fields.length ? fields.join(' ') : e.message
   }
   return 'Something went wrong. Please try again.'
+}
+
+/**
+ * Password reset against the server. Asking for a code always answers the same way, whether or not the email has an
+ * account, so the form can't be used to find out who is registered.
+ */
+export async function requestPasswordReset(email: string): Promise<{ ok: true; devCode?: string } | { ok: false; error: string }> {
+  try {
+    const r = await apiPost<{ devCode?: string }>('/auth/password/forgot', { email: email.trim().toLowerCase() })
+    return { ok: true, devCode: r?.devCode }
+  } catch (e) {
+    return { ok: false, error: errorText(e) }
+  }
+}
+
+/** The code and the new password go together: the server checks the password rules BEFORE it spends the code. */
+export async function resetPasswordWithCode(email: string, code: string, newPassword: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    await apiPost('/auth/password/reset', { email: email.trim().toLowerCase(), code, newPassword })
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, error: errorText(e) }
+  }
 }

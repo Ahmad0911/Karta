@@ -157,3 +157,9 @@ review/recommendation thresholds, starting trust score.
   price. Paying for it marks the request "ordered". Nothing about requests is kept in the browser.
 - Vendors can never see a request or the customer behind it. Chats can now be linked to a request.
 - The server also stores category, room and timeframe (migration 006).
+
+## Forgot password on the server (production builds)
+
+- The reset screen now asks the server for a code and sets the new password with it in one step. The answer is identical
+  for emails that have no account, the server checks the password rules before spending the code, a code works once, and a
+  reset signs the account out everywhere. A "Resend code" button waits 60 seconds.
