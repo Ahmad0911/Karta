@@ -47,6 +47,7 @@ import AdminLayout from '@/modules/admin/AdminLayout'
 import AdminDashboardPage from '@/pages/admin/AdminDashboardPage'
 import AdminVendorsPage from '@/pages/admin/AdminVendorsPage'
 import AdminVendorDetailPage from '@/pages/admin/AdminVendorDetailPage'
+import AdminDeliveriesPage from '@/pages/admin/AdminDeliveriesPage'
 import AdminOrdersPage from '@/pages/admin/AdminOrdersPage'
 import AdminPayoutsPage from '@/pages/admin/AdminPayoutsPage'
 import AdminListingsPage from '@/pages/admin/AdminListingsPage'
@@ -248,6 +249,7 @@ export default function App() {
           <Route path="vendors" element={<AdminVendorsPage />} />
           <Route path="vendors/:email" element={<AdminVendorDetailPage />} />
           <Route path="listings" element={<AdminListingsPage />} />
+          <Route path="deliveries" element={<AdminDeliveriesPage />} />
           <Route path="orders" element={<AdminOrdersPage />} />
           <Route path="payouts" element={<AdminPayoutsPage />} />
           <Route path="reviews" element={<AdminReviewsPage />} />

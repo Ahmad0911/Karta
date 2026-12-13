@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 
-import { findUserByEmail, insertUser } from '../src/modules/auth/users.ts'
-import { hashPassword, newId } from '../src/platform/crypto.ts'
 import type { PaystackClient, PaystackVerify } from '../src/platform/paystack.ts'
-import { ORIGIN, PASSWORD, signUp, start, uniqueEmail, verify, type Client, type Harness } from './harness.ts'
+import { ORIGIN, signUp, start, verify, type Client, type Harness } from './harness.ts'
 
 class FakePaystack implements PaystackClient {
   results = new Map<string, PaystackVerify>()
@@ -23,13 +21,6 @@ async function vendor(name: string, approved = true) {
   const v = await signUp(h, { role: 'vendor', businessName: name })
   if (approved) h.deps.db.prepare('INSERT INTO vendor_applications (id,user_id,status,business,contact,payout,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)').run(`app_${v.user.id}`, v.user.id, 'approved', '{}', '{}', '{}', new Date().toISOString(), new Date().toISOString())
   return v
-}
-async function driver() {
-  const email = uniqueEmail('driver')
-  insertUser(h.deps.db, { id: newId(), email, name: 'Driver Dan', role: 'logistics', passwordHash: await hashPassword(PASSWORD, h.deps.config.scryptN), emailVerifiedAt: new Date().toISOString(), now: new Date().toISOString() })
-  const c = h.client(); assert.equal((await c.post('/api/auth/login', { email, password: PASSWORD })).status, 200)
-  void findUserByEmail
-  return c
 }
 const full = { categoryId: 'sofas', room: 'living', description: 'A three-seater curved sofa with solid walnut legs and a washable linen cover.', material: 'Walnut and linen', dimensions: '210 × 95 × 80 cm', priceKobo: 45_000_000, stock: 5, deliveryMinDays: 5, deliveryMaxDays: 10, images: ['https://cdn.karta.test/sofa-1.jpg'] }
 async function liveListing(v: { c: Client }, name = 'Curved walnut sofa', over: Record<string, unknown> = {}) {
@@ -160,20 +151,18 @@ describe('paid orders become per-vendor fulfilment', () => {
     assert.equal((await v2.c.post(`/api/vendor/orders/${id}/advance`)).status, 404)
     for (const s of ['confirmed', 'packing', 'ready_for_pickup']) assert.equal((await v1.c.post(`/api/vendor/orders/${id}/advance`)).body.status, s)
     assert.equal((await v1.c.post(`/api/vendor/orders/${id}/advance`)).status, 409, 'hand-over is the driver’s')
-    assert.equal((await v1.c.post(`/api/logistics/orders/${id}/status`, { to: 'delivered' })).status, 403)
+    assert.equal((await v1.c.post('/api/logistics/deliveries/anything/advance')).status, 403, 'drivers move it from here')
   })
-  it('drivers collect and deliver, and are the only ones who see the address and phone', async () => {
-    const { v1, buyer } = await paidTwoVendorOrder(); const d = await driver()
+  it('once the vendor marks it ready, a delivery job waits for Karta to assign a driver', async () => {
+    const { v1, buyer } = await paidTwoVendorOrder()
     const id = (await v1.c.get('/api/vendor/orders')).body.orders.at(-1).id
-    assert.equal((await d.post(`/api/logistics/orders/${id}/status`, { to: 'with_logistics' })).status, 409, 'not ready yet')
+    assert.equal(((await admin.get('/api/admin/deliveries?status=unassigned')).body.deliveries as { id: string }[]).length >= 0, true)
     for (let i = 0; i < 3; i++) await v1.c.post(`/api/vendor/orders/${id}/advance`)
-    assert.equal((await d.post(`/api/logistics/orders/${id}/status`, { to: 'delivered' })).status, 409, 'must be collected first')
-    const picked = await d.post(`/api/logistics/orders/${id}/status`, { to: 'with_logistics' })
-    assert.equal(picked.status, 200)
-    assert.equal(picked.body.address, '12 Example Street, Wuse'); assert.equal(picked.body.customerPhone, buyer.u.phone)
-    assert.equal((await d.post(`/api/logistics/orders/${id}/status`, { to: 'delivered' })).body.status, 'delivered')
-    assert.equal((await buyer.c.get('/api/logistics/orders')).status, 403)
-    assert.equal((await v1.c.get('/api/logistics/orders')).status, 403)
+    const jobs = (await admin.get('/api/admin/deliveries?status=unassigned')).body.deliveries as { orderNumber: string; customerPhone: string; dropoffAddress: string }[]
+    const mine = jobs.find((j) => j.customerPhone === buyer.u.phone)
+    assert.ok(mine, 'the job exists'); assert.equal(mine!.dropoffAddress, '12 Example Street, Wuse')
+    assert.equal((await buyer.c.get('/api/admin/deliveries')).status, 403)
+    assert.equal((await v1.c.get('/api/admin/deliveries')).status, 403)
   })
   it('declining needs a reason, restocks the item, and flags the refund for staff', async () => {
     const { v1, l1 } = await paidTwoVendorOrder()

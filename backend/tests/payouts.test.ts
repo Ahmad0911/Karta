@@ -12,7 +12,7 @@ class FakePaystack implements PaystackClient {
   async verify(reference: string) { return this.results.get(reference) ?? { status: 'pending' as const, amountKobo: 0, currency: 'NGN', reference } }
   async refund() { return { status: 'completed' as const } }
 }
-let h: Harness, ps: FakePaystack, admin: Client, driver: Client
+let h: Harness, ps: FakePaystack, admin: Client, driver: Client, driverId: string
 const BANK = { bankName: 'GTBank', accountNumber: '0123456789', accountName: 'Ade Okafor' }
 const ship = { state: 'FCT (Abuja)', city: 'Abuja', address: '12 Example Street, Wuse' }
 const DAY = 86_400_000
@@ -20,7 +20,8 @@ const DAY = 86_400_000
 before(async () => {
   ps = new FakePaystack(); h = await start({ PAYSTACK_SECRET_KEY: 'sk_test_abc123' }, { paystack: ps }); admin = await h.makeAdmin()
   const email = uniqueEmail('driver')
-  insertUser(h.deps.db, { id: newId(), email, name: 'Driver Dan', role: 'logistics', passwordHash: await hashPassword(PASSWORD, h.deps.config.scryptN), emailVerifiedAt: new Date().toISOString(), now: new Date().toISOString() })
+  driverId = newId()
+  insertUser(h.deps.db, { id: driverId, email, name: 'Driver Dan', role: 'logistics', passwordHash: await hashPassword(PASSWORD, h.deps.config.scryptN), emailVerifiedAt: new Date().toISOString(), now: new Date().toISOString() })
   driver = h.client(); await driver.post('/api/auth/login', { email, password: PASSWORD })
 })
 after(async () => { await h.close() })
@@ -45,11 +46,16 @@ async function pay(b: { c: Client }, lines: object[]) {
   await b.c.get(`/api/payments/verify/${p.reference}`)
   return { order: o.body, reference: p.reference as string }
 }
-/** Take the vendor's order all the way to delivered, then make it `days` days old. */
-async function deliver(v: { c: Client }, days: number) {
+/** Take the vendor's order all the way to delivered (assignment, trip and the customer's code), then make it `days` days old. */
+async function deliver(v: { c: Client }, days: number, b: { u: { phone?: string | null } }) {
   const vo = (await v.c.get('/api/vendor/orders')).body.orders.at(0)
   for (let i = 0; i < 3; i++) await v.c.post(`/api/vendor/orders/${vo.id}/advance`)
-  await driver.post(`/api/logistics/orders/${vo.id}/status`, { to: 'with_logistics' }); await driver.post(`/api/logistics/orders/${vo.id}/status`, { to: 'delivered' })
+  const job = ((await admin.get('/api/admin/deliveries?status=unassigned')).body.deliveries as { id: string; orderNumber: string }[]).find((x) => x.orderNumber === vo.number)!
+  await admin.post(`/api/admin/deliveries/${job.id}/assign`, { driverId, scheduledFor: new Date(h.deps.clock.now()).toISOString().slice(0, 10) })
+  for (let i = 0; i < 3; i++) await driver.post(`/api/logistics/deliveries/${job.id}/advance`)
+  const code = h.notifier.last(b.u.phone as string)!.code
+  const done = await driver.post(`/api/logistics/deliveries/${job.id}/complete`, { code, recipientName: 'Chidinma O.' })
+  assert.equal(done.status, 200, JSON.stringify(done.body))
   h.deps.db.prepare('UPDATE vendor_orders SET delivered_at = ? WHERE id = ?').run(new Date(Date.now() - days * DAY).toISOString(), vo.id)
   return vo.id as string
 }
@@ -79,7 +85,7 @@ describe('assembly fee (charged by the server)', () => {
 describe('vendor payouts', () => {
   it('nothing is due until 7 days after delivery', async () => {
     const v = await vendor('Fresh Shop'); const id = await listing(v); const b = await buyer()
-    await pay(b, [{ listingId: id, qty: 1 }]); await deliver(v, 2)
+    await pay(b, [{ listingId: id, qty: 1 }]); await deliver(v, 2, b)
     assert.equal(await due(v.user.id), undefined)
     h.deps.db.prepare('UPDATE vendor_orders SET delivered_at = ? WHERE vendor_id = ?').run(new Date(Date.now() - 8 * DAY).toISOString(), v.user.id)
     const d = await due(v.user.id)
@@ -92,7 +98,7 @@ describe('vendor payouts', () => {
   })
   it('create → vendor sees nothing yet → mark paid → vendor sees it and the order is marked paid', async () => {
     const v = await vendor('Paid Shop'); const id = await listing(v); const b = await buyer()
-    await pay(b, [{ listingId: id, qty: 1 }]); const voId = await deliver(v, 9)
+    await pay(b, [{ listingId: id, qty: 1 }]); const voId = await deliver(v, 9, b)
     const p = await admin.post('/api/admin/payouts', { vendorId: v.user.id })
     assert.equal(p.status, 201); assert.equal(p.body.amountKobo, 9_000_000); assert.equal(p.body.status, 'pending'); assert.match(p.body.reference, /^PAY-\d+$/)
     assert.equal(p.body.bankLabel, 'GTBank ••••6789')
@@ -110,14 +116,14 @@ describe('vendor payouts', () => {
   })
   it('the same delivery can never be paid twice', async () => {
     const v = await vendor('Once Shop'); const id = await listing(v); const b = await buyer()
-    await pay(b, [{ listingId: id, qty: 1 }]); await deliver(v, 9)
+    await pay(b, [{ listingId: id, qty: 1 }]); await deliver(v, 9, b)
     assert.equal((await admin.post('/api/admin/payouts', { vendorId: v.user.id })).status, 201)
     assert.equal((await admin.post('/api/admin/payouts', { vendorId: v.user.id })).status, 409)
     assert.equal(await due(v.user.id), undefined)
   })
   it('cancelling a pending payout puts the money back in "due"', async () => {
     const v = await vendor('Cancel Shop'); const id = await listing(v); const b = await buyer()
-    await pay(b, [{ listingId: id, qty: 1 }]); await deliver(v, 9)
+    await pay(b, [{ listingId: id, qty: 1 }]); await deliver(v, 9, b)
     const p = (await admin.post('/api/admin/payouts', { vendorId: v.user.id })).body
     assert.equal(await due(v.user.id), undefined)
     assert.equal((await admin.post(`/api/admin/payouts/${p.id}/cancel`, { reason: 'Wrong bank details' })).body.status, 'cancelled')
@@ -125,13 +131,13 @@ describe('vendor payouts', () => {
   })
   it('a vendor without a complete bank account cannot be paid, and the page says why', async () => {
     const v = await vendor('No Bank Shop', { bankName: 'GTBank', accountNumber: '123', accountName: 'X' }); const id = await listing(v); const b = await buyer()
-    await pay(b, [{ listingId: id, qty: 1 }]); await deliver(v, 9)
+    await pay(b, [{ listingId: id, qty: 1 }]); await deliver(v, 9, b)
     assert.equal((await due(v.user.id))!.canPay, false)
     assert.equal((await admin.post('/api/admin/payouts', { vendorId: v.user.id })).status, 422)
   })
   it('a refunded order is held for review instead of being paid out', async () => {
     const v = await vendor('Refunded Shop'); const id = await listing(v); const b = await buyer()
-    const { reference } = await pay(b, [{ listingId: id, qty: 1 }]); await deliver(v, 9)
+    const { reference } = await pay(b, [{ listingId: id, qty: 1 }]); await deliver(v, 9, b)
     assert.equal((await admin.post('/api/payments/refund', { reference, amountKobo: 500_000, note: 'Scratched leg, partial refund' })).status, 200)
     const d = await due(v.user.id)
     assert.equal(d!.amountKobo, 0); assert.equal(d!.heldForReview.length, 1); assert.equal(d!.canPay, false)

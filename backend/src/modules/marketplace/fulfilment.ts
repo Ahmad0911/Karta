@@ -4,8 +4,9 @@ import { newId } from '../../platform/crypto.ts'
 import { all, get, run, tx } from '../../platform/db.ts'
 import { conflict, notFound } from '../../platform/errors.ts'
 import { requireRole, staffOnly, type Router } from '../../platform/http.ts'
-import { oneOf, parse, str } from '../../platform/validate.ts'
+import { parse, str } from '../../platform/validate.ts'
 import { audit } from '../audit/audit.ts'
+import { createDelivery } from './deliveries.ts'
 import { VENDOR_CAN_DECLINE, VENDOR_NEXT, commissionKobo } from './policy.ts'
 
 type VoStatus = 'new' | 'confirmed' | 'packing' | 'ready_for_pickup' | 'with_logistics' | 'delivered' | 'cancelled'
@@ -14,6 +15,13 @@ interface VoRow {
   cancel_reason: string | null; created_at: string; updated_at: string; delivered_at: string | null; payout_id: string | null
 }
 interface OrderRow { id: string; number: string; customer_id: string; ship_state: string; ship_city: string; ship_address: string; created_at: string; paid_at: string | null }
+
+/** Move a vendor order to a new status and record it. Used by vendors and by the delivery flow. */
+export function moveVendorOrder(deps: Deps, voId: string, to: VoStatus, by: string, note?: string): void {
+  const at = iso(deps.clock.now())
+  run(deps.db, "UPDATE vendor_orders SET status = ?, updated_at = ?, delivered_at = CASE WHEN ? = 'delivered' THEN ? ELSE delivered_at END, cancel_reason = CASE WHEN ? = 'cancelled' THEN ? ELSE cancel_reason END WHERE id = ?", to, at, to, at, to, note ?? null, voId)
+  run(deps.db, 'INSERT INTO vendor_order_events (id,vendor_order_id,status,at,by_user_id,note) VALUES (?,?,?,?,?,?)', newId(), voId, to, at, by, note ?? null)
+}
 
 /** Called once, inside the payment settlement transaction: one fulfilment record per vendor in the order. */
 export function createVendorOrders(deps: Deps, orderId: string): void {
@@ -74,6 +82,8 @@ export function fulfilmentRoutes(router: Router, deps: Deps) {
     const to = (VENDOR_NEXT as Record<string, VoStatus>)[vo.status]
     if (!to) throw conflict('not_yours_to_move', 'You can’t move this order any further.')
     transition(vo, to, ctx.user!.id)
+    // Ready for pickup: Karta operations now need to give the job to a driver.
+    if (to === 'ready_for_pickup') createDelivery(deps, vo.id)
     return vendorDto(reload(vo.id))
   }))
 
@@ -87,32 +97,6 @@ export function fulfilmentRoutes(router: Router, deps: Deps) {
       for (const l of lines(vo)) run(db, 'UPDATE listings SET stock = stock + ? WHERE id = ?', l.qty, l.listingId)
       audit(deps, ctx, { action: 'vendor_order.declined', entityType: 'vendor_order', entityId: vo.id, meta: { orderId: vo.order_id, refundDueKobo: vo.subtotal_kobo } })
       return vendorDto(reload(vo.id))
-    })
-  })
-
-  /* -------------------------------- logistics -------------------------------- */
-  /** Drivers need the real address and a phone number to deliver. Only drivers and staff ever see them. */
-  function logisticsDto(vo: VoRow) {
-    const o = get<OrderRow>(db, 'SELECT * FROM orders WHERE id = ?', vo.order_id)!
-    const c = get<{ name: string; phone: string | null }>(db, 'SELECT name,phone FROM users WHERE id = ?', o.customer_id)
-    const v = get<{ business_name: string | null }>(db, 'SELECT business_name FROM users WHERE id = ?', vo.vendor_id)
-    return { ...vendorDto(vo), vendorName: v?.business_name ?? 'Vendor', customerName: c?.name, customerPhone: c?.phone, address: o.ship_address }
-  }
-  const logistics = requireRole('logistics', 'admin', 'super_admin')
-
-  router.get('/api/logistics/orders', logistics, () =>
-    ({ orders: all<VoRow>(db, "SELECT * FROM vendor_orders WHERE status IN ('ready_for_pickup','with_logistics','delivered') ORDER BY updated_at DESC LIMIT 300").map(logisticsDto) }))
-
-  router.post('/api/logistics/orders/:id/status', logistics, (ctx) => {
-    const { to } = parse({ to: oneOf(['with_logistics', 'delivered'] as const) }, ctx.body)
-    return tx(db, () => {
-      const vo = get<VoRow>(db, 'SELECT * FROM vendor_orders WHERE id = ?', ctx.params.id as string)
-      if (!vo) throw notFound('Order not found.')
-      const ok = (to === 'with_logistics' && vo.status === 'ready_for_pickup') || (to === 'delivered' && vo.status === 'with_logistics')
-      if (!ok) throw conflict('wrong_state', `This order is “${vo.status.replace(/_/g, ' ')}”, so it can’t move to “${to.replace(/_/g, ' ')}”.`)
-      transition(vo, to, ctx.user!.id)
-      audit(deps, ctx, { action: `delivery.${to}`, entityType: 'vendor_order', entityId: vo.id })
-      return logisticsDto(reload(vo.id))
     })
   })
 

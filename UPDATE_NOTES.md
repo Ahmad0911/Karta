@@ -163,3 +163,17 @@ review/recommendation thresholds, starting trust score.
 - The reset screen now asks the server for a code and sets the new password with it in one step. The answer is identical
   for emails that have no account, the server checks the password rules before spending the code, a code works once, and a
   reset signs the account out everywhere. A "Resend code" button waits 60 seconds.
+
+## Driver deliveries on the server (production builds)
+
+- When a vendor marks an order ready, a delivery job appears in Admin → Deliveries. Staff assign a driver and a date; the
+  driver sees only their own jobs, with pickup and drop-off details and the customer's phone number.
+- The driver moves it: picked up, in transit, out for delivery. On arrival the CUSTOMER is texted a 6-digit code. The driver
+  must enter it to complete the delivery, with the recipient's name and an optional photo. The code is stored only as a hash
+  and never reaches the driver's phone, so an order can't be marked delivered without the customer. Five wrong codes lock it
+  until staff resend a new one.
+- A failed attempt needs a reason, can be retried (with a new code) or reassigned, and two failures are flagged.
+- Admin → Drivers now creates and deactivates driver accounts on the server.
+- Fixed in this round: the wrong-code counter was being rolled back with the error, which would have allowed unlimited
+  guesses. A test now guards it.
+- Still on the browser: driver *applications* (the public "apply to drive" form).

@@ -5,7 +5,7 @@
 export interface Message {
   channel: 'email' | 'sms'
   to: string
-  template: 'verify_code' | 'reset_code'
+  template: 'verify_code' | 'reset_code' | 'delivery_code'
   code: string
 }
 
@@ -56,6 +56,10 @@ const COPY: Record<Message['template'], (code: string) => { subject: string; tex
   verify_code: (code) => ({
     subject: 'Your Karta verification code',
     text: `Your Karta verification code is ${code}. It expires in 10 minutes. Never share this code: Karta staff will never ask for it.`,
+  }),
+  delivery_code: (code) => ({
+    subject: 'Your Karta delivery code',
+    text: `Your Karta delivery code is ${code}. Give it to the driver only when your order has arrived. Karta will never ask for it any other way.`,
   }),
   reset_code: (code) => ({
     subject: 'Reset your Karta password',

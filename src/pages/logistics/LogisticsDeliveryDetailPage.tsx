@@ -27,6 +27,8 @@ import {
 } from '@/components/portal/ui'
 import { formatDateTime } from '@/lib/date'
 import { prepareImage } from '@/lib/images'
+import { uploadPhoto } from '@/lib/upload'
+import { AUTH_API } from '@/store/auth.api'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { toast } from '@/store/toast.store'
 
@@ -64,6 +66,7 @@ export default function LogisticsDeliveryDetailPage() {
   const [mode, setMode] = useState<Mode>('none')
 
   // Proof of delivery form
+  const CODE_LENGTH = AUTH_API ? 6 : 4
   const [code, setCode] = useState('')
   const [recipient, setRecipient] = useState('')
   const [note, setNote] = useState('')
@@ -76,14 +79,17 @@ export default function LogisticsDeliveryDetailPage() {
   const [reason, setReason] = useState<FailureReason>('customer_unreachable')
   const [failNote, setFailNote] = useState('')
 
+  const serverLoaded = useLogisticsStore((s) => s.loaded)
+  // Production: don't bounce the driver away while their jobs are still loading.
+  if (!d && AUTH_API && !serverLoaded) return <p className="py-12 text-center text-sm text-[#151b1c]/55">Loading…</p>
   if (!d) return <Navigate to="/logistics/deliveries" replace />
 
   const meta = DELIVERY_META[d.status]
   const next = NEXT_STEP[d.status]
   const reached = new Set(d.events.map((e) => e.status))
 
-  const doAdvance = () => {
-    const r = advance(email, d.id)
+  const doAdvance = async () => {
+    const r = await advance(email, d.id)
     if (r.ok) toast.success(next ? `${meta.label} → ${DELIVERY_META[next.to].label}` : 'Updated')
     else toast.error(r.error)
   }
@@ -91,14 +97,17 @@ export default function LogisticsDeliveryDetailPage() {
   const pickPhoto = async (file?: File) => {
     if (!file) return
     setBusy(true)
-    const r = await prepareImage(file)
+    // Production: the photo goes to image hosting and only its link is kept.
+    const r = AUTH_API ? await uploadPhoto(file) : await prepareImage(file)
     setBusy(false)
-    if (r.ok) setPhoto(r.dataUrl)
-    else toast.error(r.error)
+    if (!r.ok) toast.error(r.error)
+    else setPhoto('url' in r ? r.url : r.dataUrl)
   }
 
-  const submitComplete = () => {
-    const r = complete(email, d.id, { code, recipientName: recipient, note, photo })
+  const submitComplete = async () => {
+    setBusy(true)
+    const r = await complete(email, d.id, { code, recipientName: recipient, note, photo })
+    setBusy(false)
     if (!r.ok) {
       setFormError(r.error)
       return
@@ -107,8 +116,8 @@ export default function LogisticsDeliveryDetailPage() {
     setMode('none')
   }
 
-  const submitFail = () => {
-    const r = fail(email, d.id, reason, failNote)
+  const submitFail = async () => {
+    const r = await fail(email, d.id, reason, failNote)
     if (!r.ok) {
       setFormError(r.error)
       return
@@ -271,18 +280,18 @@ export default function LogisticsDeliveryDetailPage() {
                   id="pod-code"
                   label="Customer’s delivery code"
                   required
-                  hint="The 4-digit code the customer received by SMS."
+                  hint={`The ${CODE_LENGTH}-digit code the customer received by SMS.`}
                 >
                   <input
                     id="pod-code"
                     inputMode="numeric"
-                    maxLength={4}
+                    maxLength={CODE_LENGTH}
                     autoComplete="off"
                     aria-describedby="pod-code-msg"
                     className={`${inputClass()} text-center text-lg tabular-nums tracking-[0.5em]`}
                     value={code}
                     onChange={(e) => {
-                      setCode(e.target.value.replace(/\D/g, '').slice(0, 4))
+                      setCode(e.target.value.replace(/\D/g, '').slice(0, CODE_LENGTH))
                       setFormError('')
                     }}
                   />
@@ -363,7 +372,7 @@ export default function LogisticsDeliveryDetailPage() {
                 <button
                   type="button"
                   className={primaryBtn}
-                  disabled={code.length !== 4 || recipient.trim().length < 2}
+                  disabled={busy || code.length !== CODE_LENGTH || recipient.trim().length < 2}
                   onClick={submitComplete}
                 >
                   Confirm delivery

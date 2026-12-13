@@ -2,6 +2,9 @@ import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 
 import { safeStorage } from '@/lib/safeStorage'
+import { useAuthStore } from '@/store/auth.store'
+import { AUTH_API } from '@/store/auth.api'
+import * as remote from './remote'
 import { NEXT_STEP, canComplete, canFail } from '../lib/deliveries'
 import type {
   Delivery,
@@ -22,17 +25,23 @@ import { buildDemoDeliveries } from './demo'
  */
 
 export type Result = { ok: true } | { ok: false; error: string }
+/** Production builds talk to the server (a Promise); the demo store answers at once. `await` works for both. */
+export type MaybeAsync<T> = T | Promise<T>
 
 interface LogisticsState {
   byEmail: Record<string, LogisticsWorkspace>
+  /** Production: true once this driver's jobs have been loaded from the server this session. */
+  loaded: boolean
+  /** Production: reload this driver's jobs from the server. */
+  syncDeliveries: () => Promise<void>
 
-  advance: (email: string, id: string) => Result
+  advance: (email: string, id: string) => MaybeAsync<Result>
   complete: (
     email: string,
     id: string,
     input: { code: string; recipientName: string; note?: string; photo?: string },
-  ) => Result
-  fail: (email: string, id: string, reason: FailureReason, note: string) => Result
+  ) => MaybeAsync<Result>
+  fail: (email: string, id: string, reason: FailureReason, note: string) => MaybeAsync<Result>
 
   devLoadDemo: (email: string) => void
   devReset: (email: string) => void
@@ -60,10 +69,24 @@ export const useLogisticsStore = create<LogisticsState>()(
           }
         })
 
+      /** Production: show what the server holds. */
+      const syncNow = async () => {
+        const user = useAuthStore.getState().user
+        if (!AUTH_API || !user || user.role !== 'logistics') return
+        try {
+          const deliveries = await remote.loadDeliveries()
+          set((state) => ({ byEmail: { ...state.byEmail, [key(user.email)]: { deliveries } }, loaded: true }))
+        } catch { /* keep what we have; the next poll retries */ }
+      }
+      const viaServer = async (run: () => Promise<Result>): Promise<Result> => { const r = await run(); await syncNow(); return r }
+
       return {
         byEmail: {},
+        loaded: false,
+        syncDeliveries: syncNow,
 
         advance: (email, id) => {
+          if (AUTH_API) return viaServer(() => remote.advanceRemote(id))
           const d = find(email, id)
           if (!d) return { ok: false, error: 'Delivery not found.' }
 
@@ -82,6 +105,10 @@ export const useLogisticsStore = create<LogisticsState>()(
         },
 
         complete: (email, id, input) => {
+          if (AUTH_API) {
+            if (input.recipientName.trim().length < 2) return { ok: false, error: 'Enter the name of the person who received the item.' }
+            return viaServer(() => remote.completeRemote(id, input))
+          }
           const d = find(email, id)
           if (!d) return { ok: false, error: 'Delivery not found.' }
           if (!canComplete(d.status)) {
@@ -118,6 +145,10 @@ export const useLogisticsStore = create<LogisticsState>()(
         },
 
         fail: (email, id, reason, note) => {
+          if (AUTH_API) {
+            if (reason === 'other' && note.trim().length < 5) return { ok: false, error: 'Please describe what happened.' }
+            return viaServer(() => remote.failRemote(id, reason, note))
+          }
           const d = find(email, id)
           if (!d) return { ok: false, error: 'Delivery not found.' }
           if (!canFail(d.status)) {
@@ -161,6 +192,8 @@ export const useLogisticsStore = create<LogisticsState>()(
       name: 'karta-logistics',
       version: 1,
       storage: createJSONStorage(() => safeStorage),
+      // Production keeps nothing about deliveries (addresses, phone numbers) in the browser.
+      partialize: (state) => (AUTH_API ? ({ byEmail: {} } as unknown as typeof state) : state),
     },
   ),
 )

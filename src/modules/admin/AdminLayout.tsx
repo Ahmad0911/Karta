@@ -36,6 +36,7 @@ export default function AdminLayout() {
       { to: '/admin/listings', label: 'Listing moderation', icon: PackageSearch, badge: toModerate },
       ...(AUTH_API ? [
         { to: '/admin/orders', label: 'Orders & refunds', icon: Receipt },
+        { to: '/admin/deliveries', label: 'Deliveries', icon: Truck },
         { to: '/admin/payouts', label: 'Vendor payouts', icon: Wallet },
       ] : []),
       { to: '/admin/returns', label: 'Returns', icon: Undo2, badge: returnsNeedingStaff },
