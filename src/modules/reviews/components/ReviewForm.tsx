@@ -29,13 +29,13 @@ export default function ReviewForm({
 
   const id = `review-${orderId}-${targetId}`
 
-  const send = () => {
+  const send = async () => {
     if (!rating) {
       setError('Please choose a star rating.')
       return
     }
 
-    const result = submit({ orderId, target, targetId, rating, body })
+    const result = await submit({ orderId, target, targetId, rating, body })
     if (!result.ok) {
       setError(result.error)
       return

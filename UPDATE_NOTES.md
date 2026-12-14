@@ -177,3 +177,11 @@ review/recommendation thresholds, starting trust score.
 - Fixed in this round: the wrong-code counter was being rolled back with the error, which would have allowed unlimited
   guesses. A test now guards it.
 - Still on the browser: driver *applications* (the public "apply to drive" form).
+
+## Reviews on the server (production builds)
+
+- Only the customer of an order can review, only once that vendor's part (or the delivery) has been delivered, once per
+  order and vendor. Reviews can't be edited. Phone numbers and links are refused. The public list shows no email, order or
+  account id; a customer also gets their own so "you've already reviewed" survives a refresh.
+- Vendors never reply to customers: Karta staff reply (once) or hide a review, and hiding records why. Hidden reviews leave
+  the public list at once. Ratings on the shop, vendor pages and "recommended vendors" come from these reviews.

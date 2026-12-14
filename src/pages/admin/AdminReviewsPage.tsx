@@ -20,8 +20,8 @@ export default function AdminReviewsPage() {
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
 
-  const act = (id: string, hide: boolean) => {
-    const r = setHidden(id, hide, reason)
+  const act = async (id: string, hide: boolean) => {
+    const r = await setHidden(id, hide, reason)
     if (!r.ok) {
       setError(r.error)
       return

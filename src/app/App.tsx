@@ -11,6 +11,7 @@ import PublicLayout from '@/layouts/PublicLayout'
 import AuthLayout from '@/layouts/AuthLayout'
 
 import RequireAuth from '@/components/layout/RequireAuth'
+import { useReviewsSync } from '@/modules/reviews/remote'
 
 import HomePage from '@/pages/public/HomePage'
 import ShopPage from '@/pages/public/ShopPage'
@@ -121,6 +122,7 @@ function Guard({ roles }: { roles?: Role[] }) {
 /* -------------------------------------------------------------------------- */
 
 export default function App() {
+  useReviewsSync() // production: ratings on the shop and vendor pages come from the server
   return (
     <>
       <ScrollToTop />

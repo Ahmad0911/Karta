@@ -5,6 +5,9 @@ import { createJSONStorage, persist } from 'zustand/middleware'
 import { safeStorage } from '@/lib/safeStorage'
 import { useAuthStore } from '@/store/auth.store'
 import { useOrdersStore } from '@/modules/orders/orders.store'
+import { apiPost } from '@/lib/api'
+import { AUTH_API, errorText } from '@/store/auth.api'
+import { loadReviews } from './remote'
 import type { Review, ReviewTarget } from './types'
 
 /* -------------------------------------------------------------------------- */
@@ -18,11 +21,15 @@ import type { Review, ReviewTarget } from './types'
  */
 
 type Result = { ok: true } | { ok: false; error: string }
+/** Production builds talk to the server (a Promise); the demo store answers at once. `await` works for both. */
+type MaybeAsync<T> = T | Promise<T>
 
 export const REVIEW_LIMITS = { minBody: 10, maxBody: 1000 } as const
 
 interface ReviewsState {
   reviews: Review[]
+  /** Production: reload the reviews this person may see from the server. */
+  syncReviews: () => Promise<void>
 
   submit: (input: {
     orderId: string
@@ -30,10 +37,10 @@ interface ReviewsState {
     targetId: string
     rating: number
     body: string
-  }) => Result
+  }) => MaybeAsync<Result>
 
-  reply: (reviewId: string, body: string) => Result
-  setHidden: (reviewId: string, hidden: boolean, reason?: string) => Result
+  reply: (reviewId: string, body: string) => MaybeAsync<Result>
+  setHidden: (reviewId: string, hidden: boolean, reason?: string) => MaybeAsync<Result>
 
   devLoadSamples: () => void
   devClearSamples: () => void
@@ -48,12 +55,32 @@ const isStaff = () => {
 
 export const useReviewsStore = create<ReviewsState>()(
   persist(
-    (set, get) => ({
+    (set, get) => {
+      /** Production: show what the server holds. */
+      const syncNow = async () => {
+        if (!AUTH_API) return
+        try { set({ reviews: await loadReviews(useAuthStore.getState().user) }) } catch { /* keep what we have */ }
+      }
+      const viaServer = async (run: () => Promise<unknown>): Promise<Result> => {
+        try { await run(); await syncNow(); return { ok: true } } catch (e) { return { ok: false, error: errorText(e) } }
+      }
+
+      return {
       reviews: [],
+      syncReviews: syncNow,
 
       submit: ({ orderId, target, targetId, rating, body }) => {
         const user = useAuthStore.getState().user
         if (!user) return { ok: false, error: 'Please sign in to leave a review.' }
+
+        if (AUTH_API) {
+          if (!Number.isInteger(rating) || rating < 1 || rating > 5) return { ok: false, error: 'Choose a rating from 1 to 5 stars.' }
+          const text = body.trim()
+          if (text.length < REVIEW_LIMITS.minBody) return { ok: false, error: `Please write at least ${REVIEW_LIMITS.minBody} characters so others can learn from it.` }
+          if (text.length > REVIEW_LIMITS.maxBody) return { ok: false, error: `Keep your review under ${REVIEW_LIMITS.maxBody} characters.` }
+          // The server checks the order is yours, delivered, and not already reviewed.
+          return viaServer(() => apiPost('/reviews', { orderId, target, targetId, rating, body: text }))
+        }
 
         const order = useOrdersStore.getState().orders.find((o) => o.id === orderId)
         if (!order || order.customerEmail !== user.email.trim().toLowerCase()) {
@@ -112,6 +139,11 @@ export const useReviewsStore = create<ReviewsState>()(
       },
 
       reply: (reviewId, body) => {
+        if (AUTH_API) {
+          const text = body.trim()
+          if (text.length < 5 || text.length > 600) return { ok: false, error: 'Replies should be between 5 and 600 characters.' }
+          return viaServer(() => apiPost(`/admin/reviews/${reviewId}/reply`, { body: text }))
+        }
         const user = useAuthStore.getState().user
         const review = get().reviews.find((r) => r.id === reviewId)
         if (!user || !review) return { ok: false, error: 'Review not found.' }
@@ -132,6 +164,10 @@ export const useReviewsStore = create<ReviewsState>()(
       },
 
       setHidden: (reviewId, hidden, reason) => {
+        if (AUTH_API) {
+          if (hidden && (reason ?? '').trim().length < 5) return { ok: false, error: 'Record why this review is being hidden.' }
+          return viaServer(() => apiPost(`/admin/reviews/${reviewId}/${hidden ? 'hide' : 'unhide'}`, hidden ? { reason: reason?.trim() } : undefined))
+        }
         if (!isStaff()) return { ok: false, error: 'Only Karta staff can moderate reviews.' }
 
         if (hidden && (reason ?? '').trim().length < 5) {
@@ -200,7 +236,14 @@ export const useReviewsStore = create<ReviewsState>()(
       },
 
       devClearSamples: () => set((s) => ({ reviews: s.reviews.filter((r) => !r.sample) })),
-    }),
-    { name: 'karta-reviews', version: 1, storage: createJSONStorage(() => safeStorage) },
+      }
+    },
+    {
+      name: 'karta-reviews',
+      version: 1,
+      storage: createJSONStorage(() => safeStorage),
+      // Production loads reviews fresh from the server each visit; nothing is kept in the browser.
+      partialize: (state) => (AUTH_API ? ({ reviews: [] } as unknown as typeof state) : state),
+    },
   ),
 )
