@@ -1,9 +1,12 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 
+import { apiPost } from '@/lib/api'
 import { uuid } from '@/lib/id'
 import { safeStorage } from '@/lib/safeStorage'
 import { useAuthStore } from '@/store/auth.store'
+import { AUTH_API, errorText } from '@/store/auth.api'
+import { loadReturns, toReturn, type ApiReturn } from './remote'
 import { useOrdersStore } from '@/modules/orders/orders.store'
 import { resolvePaymentProvider, toKobo } from '@/modules/payments'
 import { useVendorStore } from '@/modules/vendors/store/vendor.store'
@@ -21,9 +24,15 @@ import type { ReturnEvent, ReturnLine, ReturnReason, ReturnRequest } from './typ
 
 type Result = { ok: true } | { ok: false; error: string }
 type CreateResult = { ok: true; data: ReturnRequest } | { ok: false; error: string }
+/** Production builds talk to the server (a Promise); the demo store answers at once. `await` works for both. */
+type MaybeAsync<T> = T | Promise<T>
 
 interface ReturnsState {
   returns: ReturnRequest[]
+  /** Production: true once the server's copy has been loaded this session. */
+  loaded: boolean
+  /** Production: reload the returns this person may see from the server. */
+  syncReturns: () => Promise<void>
 
   create: (input: {
     orderId: string
@@ -31,13 +40,13 @@ interface ReturnsState {
     reason: ReturnReason
     details: string
     photos: string[]
-  }) => CreateResult
+  }) => MaybeAsync<CreateResult>
 
-  cancel: (id: string) => Result
-  escalate: (id: string, note: string) => Result
-  vendorDecide: (id: string, decision: 'approve' | 'reject', note: string) => Result
-  adminDecide: (id: string, decision: 'uphold' | 'dismiss', note: string) => Result
-  markReceived: (id: string) => Result
+  cancel: (id: string) => MaybeAsync<Result>
+  escalate: (id: string, note: string) => MaybeAsync<Result>
+  vendorDecide: (id: string, decision: 'approve' | 'reject', note: string) => MaybeAsync<Result>
+  adminDecide: (id: string, decision: 'uphold' | 'dismiss', note: string) => MaybeAsync<Result>
+  markReceived: (id: string) => MaybeAsync<Result>
   issueRefund: (id: string) => Promise<Result>
 }
 
@@ -59,12 +68,41 @@ export const useReturnsStore = create<ReturnsState>()(
       const patch = (id: string, fn: (r: ReturnRequest) => ReturnRequest) =>
         set((s) => ({ returns: s.returns.map((r) => (r.id === id ? { ...fn(r), updatedAt: now() } : r)) }))
 
+      /** Production: show what the server holds. */
+      const syncNow = async () => {
+        const user = useAuthStore.getState().user
+        if (!AUTH_API || !user) return
+        try { set({ returns: await loadReturns(user), loaded: true }) } catch { /* keep what we have; the next poll retries */ }
+      }
+      /** Run a server call, then refresh so the screen shows what really happened. */
+      const viaServer = async (run: () => Promise<unknown>): Promise<Result> => {
+        try { await run(); await syncNow(); return { ok: true } } catch (e) { return { ok: false, error: errorText(e) } }
+      }
+
       return {
         returns: [],
+        loaded: false,
+        syncReturns: syncNow,
 
         create: ({ orderId, items, reason, details, photos }) => {
           const user = useAuthStore.getState().user
           if (!user) return { ok: false, error: 'Please sign in.' }
+
+          if (AUTH_API) {
+            // Quick checks here for friendly messages; the server re-checks everything (ownership, delivery, window, stock).
+            if (items.length === 0) return { ok: false, error: 'Choose at least one item to return.' }
+            const text = details.trim()
+            if (text.length < (reason === 'other' ? 20 : 10)) return { ok: false, error: reason === 'other' ? 'Please explain what happened (at least 20 characters).' : 'Please describe the problem (at least 10 characters).' }
+            if (needsPhotos(reason) && photos.length === 0) return { ok: false, error: 'Add at least one clear photo showing the problem.' }
+            if (photos.length > MAX_PHOTOS) return { ok: false, error: `You can add up to ${MAX_PHOTOS} photos.` }
+            return (async () => {
+              try {
+                const r = await apiPost<ApiReturn>('/returns', { orderId, items: items.map((i) => ({ listingId: i.productId, qty: i.qty })), reason, details: text, photos })
+                await syncNow()
+                return { ok: true as const, data: toReturn(r, user) }
+              } catch (e) { return { ok: false as const, error: errorText(e) } }
+            })()
+          }
 
           const order = useOrdersStore.getState().orders.find((o) => o.id === orderId)
           if (!order || norm(order.customerEmail) !== norm(user.email)) {
@@ -128,6 +166,7 @@ export const useReturnsStore = create<ReturnsState>()(
         },
 
         cancel: (id) => {
+          if (AUTH_API) return viaServer(() => apiPost(`/returns/${id}/cancel`))
           const user = useAuthStore.getState().user
           const r = find(id)
           if (!user || !r || norm(r.customerEmail) !== norm(user.email)) return { ok: false, error: 'Return not found.' }
@@ -137,6 +176,10 @@ export const useReturnsStore = create<ReturnsState>()(
         },
 
         escalate: (id, note) => {
+          if (AUTH_API) {
+            if (note.trim().length < 10) return { ok: false, error: 'Tell us why you disagree (at least 10 characters).' }
+            return viaServer(() => apiPost(`/returns/${id}/escalate`, { note: note.trim() }))
+          }
           const user = useAuthStore.getState().user
           const r = find(id)
           if (!user || !r || norm(r.customerEmail) !== norm(user.email)) return { ok: false, error: 'Return not found.' }
@@ -147,6 +190,10 @@ export const useReturnsStore = create<ReturnsState>()(
         },
 
         vendorDecide: (id, decision, note) => {
+          if (AUTH_API) {
+            if (decision === 'reject' && note.trim().length < 10) return { ok: false, error: 'Explain your decision (at least 10 characters). Only Karta sees it.' }
+            return viaServer(() => apiPost(`/vendor/returns/${id}/decide`, { decision, note: note.trim() || undefined }))
+          }
           const user = useAuthStore.getState().user
           const r = find(id)
           if (!user || !r) return { ok: false, error: 'Return not found.' }
@@ -167,6 +214,10 @@ export const useReturnsStore = create<ReturnsState>()(
         },
 
         adminDecide: (id, decision, note) => {
+          if (AUTH_API) {
+            if (note.trim().length < 10) return { ok: false, error: 'Record the reason for your decision (at least 10 characters).' }
+            return viaServer(() => apiPost(`/admin/returns/${id}/decide`, { decision, note: note.trim() }))
+          }
           if (!isStaff()) return { ok: false, error: 'Only Karta staff can decide escalated returns.' }
           const r = find(id)
           if (!r) return { ok: false, error: 'Return not found.' }
@@ -183,6 +234,7 @@ export const useReturnsStore = create<ReturnsState>()(
         },
 
         markReceived: (id) => {
+          if (AUTH_API) return viaServer(() => apiPost(`/admin/returns/${id}/received`))
           if (!isStaff()) return { ok: false, error: 'Only Karta staff can confirm receipt.' }
           const r = find(id)
           if (!r) return { ok: false, error: 'Return not found.' }
@@ -192,6 +244,7 @@ export const useReturnsStore = create<ReturnsState>()(
         },
 
         issueRefund: async (id) => {
+          if (AUTH_API) return viaServer(() => apiPost(`/admin/returns/${id}/refund`))
           if (!isStaff()) return { ok: false, error: 'Only Karta staff can issue refunds.' }
           const r = find(id)
           if (!r) return { ok: false, error: 'Return not found.' }
@@ -233,7 +286,13 @@ export const useReturnsStore = create<ReturnsState>()(
         },
       }
     },
-    { name: 'karta-returns', version: 1, storage: createJSONStorage(() => safeStorage) },
+    {
+      name: 'karta-returns',
+      version: 1,
+      storage: createJSONStorage(() => safeStorage),
+      // Production keeps nothing about returns in the browser: the server is the only copy.
+      partialize: (state) => (AUTH_API ? ({ returns: [] } as unknown as typeof state) : state),
+    },
   ),
 )
 

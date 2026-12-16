@@ -4,6 +4,8 @@ export const POLICY = {
   assemblyFeeKobo: 1_500_000,
   /** Earnings are released this many days after delivery (the return window). */
   payoutHoldDays: 7,
+  /** A customer can ask to return items this many days after delivery. */
+  returnWindowDays: 7,
   commissionRate: 0.1,
   maxImages: 4,
   minPriceKobo: 100_000,

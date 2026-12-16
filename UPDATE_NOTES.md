@@ -185,3 +185,18 @@ review/recommendation thresholds, starting trust score.
   account id; a customer also gets their own so "you've already reviewed" survives a refresh.
 - Vendors never reply to customers: Karta staff reply (once) or hide a review, and hiding records why. Hidden reviews leave
   the public list at once. Ratings on the shop, vendor pages and "recommended vendors" come from these reviews.
+
+## Returns on the server (production builds)
+
+- A customer asks for a return after delivery and within 7 days (`POLICY.returnWindowDays`), for items from ONE vendor per
+  request. Faults (damaged, defective, not as described, wrong item) need a photo (uploaded to Cloudinary).
+- The vendor approves or declines. A declined customer can escalate to Karta, who upholds or dismisses. Karta confirms the
+  item is back, then refunds through Paystack. The vendor's reason is for Karta only; the customer's escalation is not shown
+  to the vendor.
+- Refund = the price of the returned items. The delivery fee comes back too only when it is the vendor's fault AND the whole
+  order ends up returned, once. (Assembly fees are not refunded here: confirm this policy with the business.)
+- Safeguards: a refund is claimed before Paystack is called, so a double click pays once; a refusal lets staff retry; never
+  more than was paid.
+- Vendor earnings drop by the returned items, and an open return holds the vendor's payout. If a refund happens after the
+  vendor was already paid, it is flagged in the audit log (`return.refund_after_payout`) so staff can recover it.
+- Staff refunds from the Orders & refunds screen and from returns share one refund routine.

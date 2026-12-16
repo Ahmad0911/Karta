@@ -5,6 +5,7 @@ import { Card, EmptyState, Notice, PageHeader } from '@/components/portal/ui'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import ReturnPanel from '@/modules/returns/ReturnPanel'
 import { useReturnsStore } from '@/modules/returns/returns.store'
+import { useReturnsSync } from '@/modules/returns/remote'
 
 type Tab = 'decide' | 'receive' | 'refund' | 'all'
 const TABS: { id: Tab; label: string; test: (s: string) => boolean }[] = [
@@ -18,6 +19,7 @@ export default function AdminReturnsPage() {
   useDocumentTitle('Returns')
 
   const all = useReturnsStore((s) => s.returns)
+  useReturnsSync()
   const [tab, setTab] = useState<Tab>('decide')
   const current = TABS.find((t) => t.id === tab)!
   const visible = useMemo(() => all.filter((r) => current.test(r.status)), [all, current])

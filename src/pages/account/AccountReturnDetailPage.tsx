@@ -4,13 +4,20 @@ import { ArrowLeft } from 'lucide-react'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import ReturnPanel from '@/modules/returns/ReturnPanel'
 import { useReturnsStore } from '@/modules/returns/returns.store'
+import { useReturnsSync } from '@/modules/returns/remote'
+import { AUTH_API } from '@/store/auth.api'
 import { useAuthStore } from '@/store/auth.store'
 
 export default function AccountReturnDetailPage() {
   const { id } = useParams()
   const user = useAuthStore((s) => s.user)!
   const ret = useReturnsStore((s) => s.returns.find((r) => r.id === id))
+  const loaded = useReturnsStore((s) => s.loaded)
+  useReturnsSync()
   useDocumentTitle(ret ? `Return ${ret.number}` : 'Return')
+
+  // Production: don't bounce the person away while their returns are still loading.
+  if (AUTH_API && !ret && !loaded) return <p className="py-12 text-center text-sm text-[#151b1c]/55">Loading…</p>
 
   // Someone else’s return looks exactly like a missing one.
   if (!ret || ret.customerEmail !== user.email.trim().toLowerCase()) return <Navigate to="/account/returns" replace />

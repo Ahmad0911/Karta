@@ -43,17 +43,17 @@ export default function ReturnPanel({ ret, viewer }: { ret: ReturnRequest; viewe
   }
   const fail = (e: string) => setError(e)
 
-  const submitNote = () => {
+  const submitNote = async () => {
     if (mode === 'reject') {
-      const r = store.vendorDecide(ret.id, 'reject', note)
+      const r = await store.vendorDecide(ret.id, 'reject', note)
       return r.ok ? done('Return declined') : fail(r.error)
     }
     if (mode === 'escalate') {
-      const r = store.escalate(ret.id, note)
+      const r = await store.escalate(ret.id, note)
       return r.ok ? done('Sent to Karta. We’ll review it.') : fail(r.error)
     }
     if (mode === 'dismiss' || mode === 'uphold') {
-      const r = store.adminDecide(ret.id, mode, note)
+      const r = await store.adminDecide(ret.id, mode, note)
       return r.ok ? done(mode === 'uphold' ? 'Return approved' : 'Return dismissed') : fail(r.error)
     }
   }
@@ -66,8 +66,8 @@ export default function ReturnPanel({ ret, viewer }: { ret: ReturnRequest; viewe
     else toast.error(r.error)
   }
 
-  const quick = (fn: () => { ok: boolean; error?: string }, msg: string) => {
-    const r = fn()
+  const quick = async (fn: () => { ok: boolean; error?: string } | Promise<{ ok: boolean; error?: string }>, msg: string) => {
+    const r = await fn()
     if (r.ok) toast.success(msg)
     else toast.error(r.error ?? 'Something went wrong.')
   }

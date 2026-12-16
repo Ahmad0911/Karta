@@ -10,7 +10,7 @@ import { POLICY } from './policy.ts'
 
 const DAY = 86_400_000
 interface Bank { bankName: string; accountNumber: string; accountName: string }
-interface DueRow { id: string; number: string; net_kobo: number; delivered_at: string; refunded_kobo: number }
+interface DueRow { id: string; number: string; net_kobo: number; delivered_at: string; refunded_kobo: number; open_return: number }
 
 /**
  * Vendor earnings are paid in batches by Karta staff. A vendor order is "due" once it has been delivered for
@@ -33,7 +33,8 @@ export function payoutRoutes(router: Router, deps: Deps) {
   }
   const vendorName = (id: string) => get<{ business_name: string | null }>(db, 'SELECT business_name FROM users WHERE id = ?', id)?.business_name ?? 'Vendor'
   const dueRows = (vendorId: string) => all<DueRow>(db,
-    `SELECT vo.id, vo.number, vo.net_kobo, vo.delivered_at, o.refunded_kobo FROM vendor_orders vo JOIN orders o ON o.id = vo.order_id
+    `SELECT vo.id, vo.number, vo.net_kobo, vo.delivered_at, (o.refunded_kobo - o.return_refunded_kobo) AS refunded_kobo,
+            EXISTS (SELECT 1 FROM returns r WHERE r.order_id = vo.order_id AND r.vendor_id = vo.vendor_id AND r.status NOT IN ('closed','refunded')) AS open_return FROM vendor_orders vo JOIN orders o ON o.id = vo.order_id
      WHERE vo.vendor_id = ? AND vo.status = 'delivered' AND vo.payout_id IS NULL AND vo.delivered_at <= ? ORDER BY vo.delivered_at`, vendorId, cutoff())
   const mask = (n: string) => `••••${n.slice(-4)}`
 
@@ -56,12 +57,12 @@ export function payoutRoutes(router: Router, deps: Deps) {
       holdDays: POLICY.payoutHoldDays,
       vendors: vendors.map(({ vendor_id }) => {
         const rows = dueRows(vendor_id)
-        const ok = rows.filter((r) => r.refunded_kobo === 0)
+        const ok = rows.filter((r) => r.refunded_kobo <= 0 && !r.open_return)
         const bank = bankOf(vendor_id)
         return {
           vendorId: vendor_id, vendorName: vendorName(vendor_id), vendorEmail: get<{ email: string }>(db, 'SELECT email FROM users WHERE id = ?', vendor_id)?.email,
           bank, amountKobo: ok.reduce((s, r) => s + r.net_kobo, 0), orders: ok.map((r) => ({ number: r.number, netKobo: r.net_kobo, deliveredAt: r.delivered_at })),
-          heldForReview: rows.filter((r) => r.refunded_kobo > 0).map((r) => ({ number: r.number, netKobo: r.net_kobo, reason: 'A refund was issued on this order. Review before paying.' })),
+          heldForReview: rows.filter((r) => r.refunded_kobo > 0 || r.open_return).map((r) => ({ number: r.number, netKobo: r.net_kobo, reason: r.open_return ? 'A customer return is still open on this order. Wait for it to finish.' : 'A refund was issued on this order. Review before paying.' })),
           canPay: !!bank && ok.length > 0,
         }
       }).filter((v) => v.orders.length > 0 || v.heldForReview.length > 0),
@@ -79,7 +80,7 @@ export function payoutRoutes(router: Router, deps: Deps) {
     return tx(db, () => {
       const bank = bankOf(vendorId)
       if (!bank) throw unprocessable('vendorId', 'This vendor has no complete bank account on file.')
-      const due = dueRows(vendorId).filter((r) => r.refunded_kobo === 0)
+      const due = dueRows(vendorId).filter((r) => r.refunded_kobo <= 0 && !r.open_return)
       if (due.length === 0) throw conflict('nothing_due', 'There is nothing due for this vendor.')
       const id = newId()
       const total = due.reduce((s, r) => s + r.net_kobo, 0)

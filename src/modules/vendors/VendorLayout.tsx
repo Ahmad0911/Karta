@@ -17,6 +17,7 @@ import PortalLayout, { type PortalNavItem } from '@/layouts/PortalLayout'
 import { useAuthStore } from '@/store/auth.store'
 import { useVendorStore } from './store/vendor.store'
 import { useReturnsStore } from '@/modules/returns/returns.store'
+import { useReturnsSync } from '@/modules/returns/remote'
 import { useSupportStore } from '@/modules/support/support.store'
 import { useSupportSync } from '@/modules/support/remote'
 import { useVendor } from './hooks/useVendor'
@@ -31,6 +32,7 @@ export default function VendorLayout() {
   const ensureWorkspace = useVendorStore((s) => s.ensureWorkspace)
   const { workspace, email } = useVendor()
   const allReturns = useReturnsStore((s) => s.returns)
+  useReturnsSync()
   const allTickets = useSupportStore((s) => s.tickets)
   useSupportSync()
 

@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { Undo2 } from 'lucide-react'
 
@@ -9,6 +10,7 @@ import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { useOrdersStore } from '@/modules/orders/orders.store'
 import { REASONS, STATUS_META, canStartReturn, windowEnd } from '@/modules/returns/lib'
 import { useReturnsStore } from '@/modules/returns/returns.store'
+import { useReturnsSync } from '@/modules/returns/remote'
 import { useAuthStore } from '@/store/auth.store'
 
 export default function AccountReturnsPage() {
@@ -17,6 +19,9 @@ export default function AccountReturnsPage() {
   const user = useAuthStore((s) => s.user)!
   const email = user.email.trim().toLowerCase()
   const allReturns = useReturnsStore((s) => s.returns)
+  useReturnsSync()
+  const syncServerOrders = useOrdersStore((st) => st.syncServerOrders)
+  useEffect(() => { void syncServerOrders() }, [syncServerOrders])
   const allOrders = useOrdersStore((s) => s.orders)
 
   const mine = allReturns.filter((r) => r.customerEmail === email)

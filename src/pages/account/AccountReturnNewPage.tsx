@@ -1,4 +1,6 @@
-import { useMemo, useRef, useState } from 'react'
+import { AUTH_API } from '@/store/auth.api'
+import { uploadPhoto } from '@/lib/upload'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ImagePlus, X } from 'lucide-react'
 
@@ -11,6 +13,7 @@ import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { useOrdersStore } from '@/modules/orders/orders.store'
 import { MAX_PHOTOS, REASONS, canStartReturn, needsPhotos, remainingQty, windowEnd } from '@/modules/returns/lib'
 import { useReturnsStore } from '@/modules/returns/returns.store'
+import { useReturnsSync } from '@/modules/returns/remote'
 import type { ReturnReason } from '@/modules/returns/types'
 import { useAuthStore } from '@/store/auth.store'
 import { toast } from '@/store/toast.store'
@@ -23,7 +26,13 @@ export default function AccountReturnNewPage() {
   const user = useAuthStore((s) => s.user)!
   const order = useOrdersStore((s) => s.orders.find((o) => o.id === params.get('order')))
   const returns = useReturnsStore((s) => s.returns)
+  useReturnsSync()
   const create = useReturnsStore((s) => s.create)
+
+  // Production: the order comes from the server, so wait for it instead of bouncing the customer away.
+  const syncServerOrders = useOrdersStore((s) => s.syncServerOrders)
+  const [ordersReady, setOrdersReady] = useState(!AUTH_API)
+  useEffect(() => { void syncServerOrders().finally(() => setOrdersReady(true)) }, [syncServerOrders])
 
   const left = useMemo(() => (order ? remainingQty(order, returns) : {}), [order, returns])
   const vendors = useMemo(() => (order ? [...new Map(order.lines.map((l) => [l.vendorId, l.vendorName])).entries()] : []), [order])
@@ -37,6 +46,8 @@ export default function AccountReturnNewPage() {
   const [busy, setBusy] = useState(false)
   const file = useRef<HTMLInputElement>(null)
 
+  if (!order && !ordersReady) return <p className="py-12 text-center text-sm text-[#151b1c]/55">Loading…</p>
+
   if (!order || order.customerEmail !== user.email.trim().toLowerCase() || !canStartReturn(order, returns)) {
     return <Navigate to="/account/returns" replace />
   }
@@ -49,19 +60,22 @@ export default function AccountReturnNewPage() {
     const next = [...photos]
     for (const f of Array.from(files)) {
       if (next.length >= MAX_PHOTOS) { toast.info(`Only ${MAX_PHOTOS} photos can be added.`); break }
-      const r = await prepareImage(f)
-      if (r.ok) next.push(r.dataUrl)
-      else toast.error(r.error)
+      // Production: upload to image hosting and keep the link. Demo: keep a shrunken copy in the browser.
+      const r = AUTH_API ? await uploadPhoto(f) : await prepareImage(f)
+      if (!r.ok) toast.error(r.error)
+      else next.push('url' in r ? r.url : r.dataUrl)
     }
     setPhotos(next)
     setBusy(false)
     setError('')
   }
 
-  const submit = () => {
+  const submit = async () => {
     if (!reason) return setError('Choose the reason for your return.')
     const items = lines.filter((l) => (qty[l.productId] ?? 0) > 0).map((l) => ({ productId: l.productId, qty: qty[l.productId] }))
-    const r = create({ orderId: order.id, items, reason, details, photos })
+    setBusy(true)
+    const r = await create({ orderId: order.id, items, reason, details, photos })
+    setBusy(false)
     if (!r.ok) return setError(r.error)
     toast.success('Return requested. The vendor will respond soon.')
     navigate(`/account/returns/${r.data.id}`, { replace: true })

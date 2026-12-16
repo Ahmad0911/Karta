@@ -7,6 +7,7 @@ import { useAuthStore } from '@/store/auth.store'
 import { useAllVendors } from '@/modules/vendors/hooks/useAllVendors'
 import { useApplicationsStore } from '@/modules/logistics/applications.store'
 import { useReturnsStore } from '@/modules/returns/returns.store'
+import { useReturnsSync } from '@/modules/returns/remote'
 import { useSupportStore } from '@/modules/support/support.store'
 import { useSupportSync } from '@/modules/support/remote'
 
@@ -15,6 +16,7 @@ export default function AdminLayout() {
   const vendors = useAllVendors()
   const applications = useApplicationsStore((s) => s.byEmail)
   const returns = useReturnsStore((s) => s.returns)
+  useReturnsSync()
   const tickets = useSupportStore((s) => s.tickets)
   useSupportSync()
 

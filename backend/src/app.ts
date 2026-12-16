@@ -10,6 +10,7 @@ import { listingRoutes } from './modules/marketplace/listings.ts'
 import { orderRoutes } from './modules/orders/routes.ts'
 import { paymentRoutes } from './modules/payments/routes.ts'
 import { requestRoutes } from './modules/requests/routes.ts'
+import { returnRoutes } from './modules/returns/routes.ts'
 import { reviewRoutes } from './modules/reviews/routes.ts'
 import { uploadRoutes } from './modules/uploads/routes.ts'
 import { vendorRoutes } from './modules/vendors/routes.ts'
@@ -38,6 +39,7 @@ export function createApp(deps: Deps) {
   payoutRoutes(router, deps)
   uploadRoutes(router, deps)
   reviewRoutes(router, deps)
+  returnRoutes(router, deps)
   paymentRoutes(router, deps)
   requestRoutes(router, deps)
   conversationRoutes(router, deps)

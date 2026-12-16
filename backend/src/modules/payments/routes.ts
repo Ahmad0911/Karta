@@ -2,13 +2,14 @@ import { createHmac } from 'node:crypto'
 
 import type { Deps } from '../../deps.ts'
 import { iso } from '../../platform/clock.ts'
-import { newId, randomToken, safeEqual } from '../../platform/crypto.ts'
+import { randomToken, safeEqual } from '../../platform/crypto.ts'
 import { get, run, tx } from '../../platform/db.ts'
 import { AppError, conflict, notFound, tooMany, unauthorized, unprocessable } from '../../platform/errors.ts'
 import { requireAuth, staffOnly, type Router } from '../../platform/http.ts'
 import { PaystackError } from '../../platform/paystack.ts'
 import { int, parse, str } from '../../platform/validate.ts'
 import { audit } from '../audit/audit.ts'
+import { issueRefund } from './refunds.ts'
 import { settle, type PaymentRow } from './service.ts'
 
 export function paymentRoutes(router: Router, deps: Deps) {
@@ -113,32 +114,7 @@ export function paymentRoutes(router: Router, deps: Deps) {
   /** Staff only. Can never refund more than was paid. */
   router.post('/api/payments/refund', staffOnly, async (ctx) => {
     const b = parse({ reference: str({ min: 1, max: 80 }), amountKobo: int({ min: 100 }), note: str({ min: 5, max: 300, label: 'The note' }) }, ctx.body)
-    const paystack = needPaystack()
-
-    const id = tx(db, () => {
-      const p = get<PaymentRow>(db, 'SELECT * FROM payments WHERE reference = ?', b.reference)
-      if (!p) throw notFound('Payment not found.')
-      if (p.status !== 'paid') throw conflict('not_paid', 'Only paid payments can be refunded.')
-      const used = get<{ s: number | null }>(db, "SELECT SUM(amount_kobo) AS s FROM refunds WHERE reference = ? AND status IN ('pending','completed')", b.reference)?.s ?? 0
-      if (used + b.amountKobo > (p.paid_amount_kobo ?? 0)) throw unprocessable('amountKobo', 'That is more than was paid.')
-      const rid = newId()
-      run(db, "INSERT INTO refunds (id,reference,amount_kobo,status,note,created_by,created_at) VALUES (?,?,?,'pending',?,?,?)", rid, b.reference, b.amountKobo, b.note, ctx.user!.id, iso(clock.now()))
-      audit(deps, ctx, { action: 'refund.requested', entityType: 'payment', entityId: b.reference, meta: { amountKobo: b.amountKobo } })
-      return rid
-    })
-
-    try {
-      const r = await paystack.refund({ reference: b.reference, amountKobo: b.amountKobo, note: b.note })
-      if (r.status === 'completed') {
-        tx(db, () => {
-          run(db, "UPDATE refunds SET status = 'completed' WHERE id = ?", id)
-          run(db, 'UPDATE orders SET refunded_kobo = refunded_kobo + ? WHERE id = (SELECT order_id FROM payments WHERE reference = ?)', b.amountKobo, b.reference)
-        })
-      }
-      return { status: r.status, reference: b.reference }
-    } catch (e) {
-      run(db, "UPDATE refunds SET status = 'failed' WHERE id = ?", id)
-      return paystackFailure(e)
-    }
+    needPaystack()
+    return issueRefund(deps, { ...b, by: { id: ctx.user!.id, role: ctx.user!.role } })
   })
 }

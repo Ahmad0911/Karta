@@ -5,6 +5,7 @@ import { Card, EmptyState, Notice, PageHeader } from '@/components/portal/ui'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import ReturnPanel from '@/modules/returns/ReturnPanel'
 import { useReturnsStore } from '@/modules/returns/returns.store'
+import { useReturnsSync } from '@/modules/returns/remote'
 import { useAuthStore } from '@/store/auth.store'
 
 type Tab = 'respond' | 'progress' | 'done'
@@ -19,6 +20,7 @@ export default function VendorReturnsPage() {
 
   const me = useAuthStore((s) => s.user)!.email.trim().toLowerCase()
   const all = useReturnsStore((s) => s.returns)
+  useReturnsSync()
   const [tab, setTab] = useState<Tab>('respond')
 
   const mine = useMemo(() => all.filter((r) => r.lines.every((l) => l.vendorEmail?.toLowerCase() === me)), [all, me])

@@ -11,6 +11,7 @@ import { useAuthStore } from '@/store/auth.store'
 import { useOrdersStore } from '@/modules/orders/orders.store'
 import { canStartReturn } from '@/modules/returns/lib'
 import { useReturnsStore } from '@/modules/returns/returns.store'
+import { useReturnsSync } from '@/modules/returns/remote'
 import ReviewForm from '@/modules/reviews/components/ReviewForm'
 import { useReviewsStore } from '@/modules/reviews/reviews.store'
 import { ORDER_STATUS } from './AccountOrdersPage'
@@ -23,6 +24,7 @@ export default function AccountOrderDetailPage() {
   const devDeliver = useOrdersStore((s) => s.devMarkDelivered)
   const reviews = useReviewsStore((s) => s.reviews)
   const allReturns = useReturnsStore((s) => s.returns)
+  useReturnsSync()
   const [open, setOpen] = useState<string | null>(null)
   const syncServerOrders = useOrdersStore((s) => s.syncServerOrders)
   const [synced, setSynced] = useState(!AUTH_API)
