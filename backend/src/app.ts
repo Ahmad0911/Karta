@@ -3,6 +3,7 @@ import { adminRoutes } from './modules/admin/routes.ts'
 import { authenticate } from './modules/auth/middleware.ts'
 import { authRoutes } from './modules/auth/routes.ts'
 import { conversationRoutes } from './modules/conversations/routes.ts'
+import { driverApplicationRoutes } from './modules/drivers/applications.ts'
 import { deliveryRoutes } from './modules/marketplace/deliveries.ts'
 import { fulfilmentRoutes } from './modules/marketplace/fulfilment.ts'
 import { payoutRoutes } from './modules/marketplace/payouts.ts'
@@ -36,6 +37,7 @@ export function createApp(deps: Deps) {
   listingRoutes(router, deps)
   fulfilmentRoutes(router, deps)
   deliveryRoutes(router, deps)
+  driverApplicationRoutes(router, deps)
   payoutRoutes(router, deps)
   uploadRoutes(router, deps)
   reviewRoutes(router, deps)

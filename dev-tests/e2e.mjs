@@ -29,6 +29,7 @@ const { apiPost, API_BASE } = await import('@/lib/api')
 const { useSupportStore } = await import('@/modules/support/support.store')
 const { useRequestsStore } = await import('@/modules/requests/requests.store')
 const { requestPasswordReset, resetPasswordWithCode } = await import('@/store/auth.api')
+const { useApplicationsStore } = await import('@/modules/logistics/applications.store')
 const A = () => useAuthStore.getState(), V = () => useVendorStore.getState()
 const tag = Date.now().toString(36)
 const PW = 'Cedar-Lantern-Quartz-81'
@@ -197,6 +198,28 @@ who = 'customer2'
 ok('the old password no longer signs in', !(await A().login(cEmail, PW)).ok)
 const back = await A().login(cEmail, NEW)
 ok('the new password does', back.ok && A().user.email === cEmail, back.error)
+
+console.log('\nBecoming a driver')
+const AP = () => useApplicationsStore.getState()
+who = 'applicant'
+const dEmail = `musa-${tag}@mail.com`
+await A().register({ name: 'Musa Danladi', email: dEmail, phone: phone(), password: PW, role: 'customer' })
+const dphone = A().user.phone
+const docs = [{ kind: 'government_id', fileName: 'nin.jpg', sizeKb: 220 }, { kind: 'drivers_licence', fileName: 'licence.pdf', sizeKb: 300 }, { kind: 'vehicle_papers', fileName: 'papers.png', sizeKb: 180 }]
+const applied = await AP().submit(dEmail, { name: 'Musa Danladi', phone: dphone, state: 'FCT (Abuja)', city: 'Abuja', vehicle: 'van', plateNumber: 'ABC-123DE', licenceNumber: 'LAG12345678', experienceYears: '6', guarantorName: 'Hajiya Zainab', guarantorPhone: '08055556666', documents: docs, agreed: true })
+ok('a new sign-up can apply straight away', applied.ok, applied.error)
+who = 'admin'; await A().login('admin@karta.test', PW); await AP().syncApplications()
+ok('staff see the application and that the phone is not verified yet', AP().byEmail[dEmail]?.status === 'under_review' && AP().byEmail[dEmail].phoneVerified === false)
+const early = await AP().decide(dEmail, 'approve', '')
+ok('approval waits for a verified phone', !early.ok, JSON.stringify(early))
+who = 'applicant'; await A().login(dEmail, PW); await verifyBoth()
+who = 'admin'; await A().login('admin@karta.test', PW); await AP().syncApplications()
+const ap = await AP().decide(dEmail, 'approve', '')
+ok('then staff approve it', ap.ok, ap.error)
+who = 'applicant'; await A().login(dEmail, PW)
+ok('the same account is now a driver', A().user.role === 'logistics', A().user.role)
+const jobs = await (await fetch(`${API_BASE}/logistics/deliveries`)).json()
+ok('and can open the driver screens’ data', Array.isArray(jobs.deliveries))
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

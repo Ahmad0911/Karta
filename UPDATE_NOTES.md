@@ -200,3 +200,12 @@ review/recommendation thresholds, starting trust score.
 - Vendor earnings drop by the returned items, and an open return holds the vendor's payout. If a refund happens after the
   vendor was already paid, it is flagged in the audit log (`return.refund_after_payout`) so staff can recover it.
 - Staff refunds from the Orders & refunds screen and from returns share one refund routine.
+
+## Driver applications on the server (production builds)
+
+- A signed-in customer applies from `/apply/logistics` (a new visitor can create an account and apply in one go). The server
+  validates everything again (vehicle, plate, licence, experience, guarantor different from the applicant, all three
+  documents). Staff review in Admin → Driver applications; approving upgrades THAT account to a driver straight away and needs a
+  verified phone number. A rejection needs a reason the applicant can read, and they may re-apply.
+- KNOWN GAP: documents are recorded by file name and size only, for drivers and for vendors. Real identity checks need private
+  file storage (e.g. a private S3 bucket with short-lived links). Until then, staff must collect and check documents another way.

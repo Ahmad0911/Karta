@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AlertTriangle, FileText, Truck } from 'lucide-react'
 
 import { Card, CardHeader, EmptyState, FormField, PageHeader, StatusPill, dangerBtn, primaryBtn, secondaryBtn, textareaClass } from '@/components/portal/ui'
@@ -38,6 +38,13 @@ export default function AdminDriverApplicationsPage() {
 
   const byEmail = useApplicationsStore((s) => s.byEmail)
   const decide = useApplicationsStore((s) => s.decide)
+  const syncApplications = useApplicationsStore((s) => s.syncApplications)
+  // Production: new applications arrive while the page is open.
+  useEffect(() => {
+    void syncApplications()
+    const t = setInterval(() => { if (document.visibilityState === 'visible') void syncApplications() }, 30_000)
+    return () => clearInterval(t)
+  }, [syncApplications])
   const accounts = useAuthStore((s) => s.accounts)
 
   const all = Object.values(byEmail).sort((a, b) => +new Date(a.submittedAt) - +new Date(b.submittedAt))
@@ -51,8 +58,8 @@ export default function AdminDriverApplicationsPage() {
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
 
-  const run = (email: string, d: 'approve' | 'reject') => {
-    const r = decide(email, d, note)
+  const run = async (email: string, d: 'approve' | 'reject') => {
+    const r = await decide(email, d, note)
     if (!r.ok) {
       setError(r.error)
       toast.error(r.error)

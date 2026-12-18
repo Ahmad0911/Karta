@@ -1,4 +1,5 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { AUTH_API } from '@/store/auth.api'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { FileText, ShieldCheck, Trash2, Truck, Upload } from 'lucide-react'
 
@@ -32,6 +33,10 @@ export default function ApplyLogisticsPage() {
   const refreshSession = useAuthStore((s) => s.refreshSession)
   const existing = useApplicationsStore((s) => (user ? s.byEmail[user.email.trim().toLowerCase()] : undefined))
   const submit = useApplicationsStore((s) => s.submit)
+  const syncApplications = useApplicationsStore((s) => s.syncApplications)
+  const appsLoaded = useApplicationsStore((s) => s.loaded)
+  // Production: find out whether this person has already applied before showing the form.
+  useEffect(() => { void syncApplications() }, [syncApplications, user?.email])
 
   const [account, setAccount] = useState({ email: '', password: '' })
   const [f, setF] = useState<ApplicationInput>({
@@ -123,6 +128,8 @@ export default function ApplyLogisticsPage() {
     )
   }
 
+  if (AUTH_API && user && !appsLoaded) return <Shell><p className="py-12 text-center text-sm text-ink/55">Loading…</p></Shell>
+
   if (user && user.role !== 'customer') {
     return (
       <Shell>
@@ -170,7 +177,7 @@ export default function ApplyLogisticsPage() {
       email = account.email
     }
 
-    const r = submit(email, f)
+    const r = await submit(email, f)
     setBusy(false)
 
     if (!r.ok) {
