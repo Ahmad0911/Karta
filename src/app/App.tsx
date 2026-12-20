@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import {
   Navigate,
   Outlet,
@@ -14,73 +14,73 @@ import RequireAuth from '@/components/layout/RequireAuth'
 import { useReviewsSync } from '@/modules/reviews/remote'
 
 import HomePage from '@/pages/public/HomePage'
-import ShopPage from '@/pages/public/ShopPage'
-import ProductPage from '@/pages/public/ProductPage'
-import CartPage from '@/pages/public/CartPage'
-import WishlistPage from '@/pages/public/WishlistPage'
-import ContactPage from '@/pages/public/ContactPage'
-import HelpPage from '@/pages/public/HelpPage'
-import TrackOrderPage from '@/pages/public/TrackOrderPage'
-import BecomeVendorPage from '@/pages/public/BecomeVendorPage'
-import ContentPage from '@/pages/public/ContentPage'
-import AccountHomePage from '@/pages/public/AccountHomePage'
+const ShopPage = lazy(() => import('@/pages/public/ShopPage'))
+const ProductPage = lazy(() => import('@/pages/public/ProductPage'))
+const CartPage = lazy(() => import('@/pages/public/CartPage'))
+const WishlistPage = lazy(() => import('@/pages/public/WishlistPage'))
+const ContactPage = lazy(() => import('@/pages/public/ContactPage'))
+const HelpPage = lazy(() => import('@/pages/public/HelpPage'))
+const TrackOrderPage = lazy(() => import('@/pages/public/TrackOrderPage'))
+const BecomeVendorPage = lazy(() => import('@/pages/public/BecomeVendorPage'))
+const ContentPage = lazy(() => import('@/pages/public/ContentPage'))
+const AccountHomePage = lazy(() => import('@/pages/public/AccountHomePage'))
 import NotFoundPage from '@/pages/public/NotFoundPage'
 
-import VendorLayout from '@/modules/vendors/VendorLayout'
-import VendorDashboardPage from '@/pages/vendor/VendorDashboardPage'
-import VendorOnboardingPage from '@/pages/vendor/VendorOnboardingPage'
-import VendorProductsPage from '@/pages/vendor/VendorProductsPage'
-import VendorProductFormPage from '@/pages/vendor/VendorProductFormPage'
-import VendorOrdersPage from '@/pages/vendor/VendorOrdersPage'
-import VendorOrderDetailPage from '@/pages/vendor/VendorOrderDetailPage'
-import VendorPayoutsPage from '@/pages/vendor/VendorPayoutsPage'
-import VendorInsightsPage from '@/pages/vendor/VendorInsightsPage'
-import VendorSettingsPage from '@/pages/vendor/VendorSettingsPage'
+const VendorLayout = lazy(() => import('@/modules/vendors/VendorLayout'))
+const VendorDashboardPage = lazy(() => import('@/pages/vendor/VendorDashboardPage'))
+const VendorOnboardingPage = lazy(() => import('@/pages/vendor/VendorOnboardingPage'))
+const VendorProductsPage = lazy(() => import('@/pages/vendor/VendorProductsPage'))
+const VendorProductFormPage = lazy(() => import('@/pages/vendor/VendorProductFormPage'))
+const VendorOrdersPage = lazy(() => import('@/pages/vendor/VendorOrdersPage'))
+const VendorOrderDetailPage = lazy(() => import('@/pages/vendor/VendorOrderDetailPage'))
+const VendorPayoutsPage = lazy(() => import('@/pages/vendor/VendorPayoutsPage'))
+const VendorInsightsPage = lazy(() => import('@/pages/vendor/VendorInsightsPage'))
+const VendorSettingsPage = lazy(() => import('@/pages/vendor/VendorSettingsPage'))
 
-import LogisticsLayout from '@/modules/logistics/LogisticsLayout'
-import LogisticsDashboardPage from '@/pages/logistics/LogisticsDashboardPage'
-import LogisticsDeliveriesPage from '@/pages/logistics/LogisticsDeliveriesPage'
-import LogisticsDeliveryDetailPage from '@/pages/logistics/LogisticsDeliveryDetailPage'
+const LogisticsLayout = lazy(() => import('@/modules/logistics/LogisticsLayout'))
+const LogisticsDashboardPage = lazy(() => import('@/pages/logistics/LogisticsDashboardPage'))
+const LogisticsDeliveriesPage = lazy(() => import('@/pages/logistics/LogisticsDeliveriesPage'))
+const LogisticsDeliveryDetailPage = lazy(() => import('@/pages/logistics/LogisticsDeliveryDetailPage'))
 
-import VendorReviewsPage from '@/pages/vendor/VendorReviewsPage'
+const VendorReviewsPage = lazy(() => import('@/pages/vendor/VendorReviewsPage'))
 
-import AdminLayout from '@/modules/admin/AdminLayout'
-import AdminDashboardPage from '@/pages/admin/AdminDashboardPage'
-import AdminVendorsPage from '@/pages/admin/AdminVendorsPage'
-import AdminVendorDetailPage from '@/pages/admin/AdminVendorDetailPage'
-import AdminDeliveriesPage from '@/pages/admin/AdminDeliveriesPage'
-import AdminOrdersPage from '@/pages/admin/AdminOrdersPage'
-import AdminPayoutsPage from '@/pages/admin/AdminPayoutsPage'
-import AdminListingsPage from '@/pages/admin/AdminListingsPage'
-import AdminReviewsPage from '@/pages/admin/AdminReviewsPage'
-import AdminStaffPage from '@/pages/admin/AdminStaffPage'
-import AdminDriverApplicationsPage from '@/pages/admin/AdminDriverApplicationsPage'
-import ApplyLogisticsPage from '@/pages/auth/ApplyLogisticsPage'
-import ForgotPasswordPage from '@/pages/auth/ForgotPasswordPage'
-import AccountReturnsPage from '@/pages/account/AccountReturnsPage'
-import AccountReturnNewPage from '@/pages/account/AccountReturnNewPage'
-import AccountReturnDetailPage from '@/pages/account/AccountReturnDetailPage'
-import AccountSupportPage from '@/pages/account/AccountSupportPage'
-import AccountSupportNewPage from '@/pages/account/AccountSupportNewPage'
-import AccountSupportThreadPage from '@/pages/account/AccountSupportThreadPage'
-import VendorReturnsPage from '@/pages/vendor/VendorReturnsPage'
-import AdminReturnsPage from '@/pages/admin/AdminReturnsPage'
-import AdminSupportPage from '@/pages/admin/AdminSupportPage'
-import AdminRequestsPage from '@/pages/admin/AdminRequestsPage'
-import RequestNewPage from '@/pages/requests/RequestNewPage'
-import AccountRequestsPage from '@/pages/account/AccountRequestsPage'
-import AccountRequestDetailPage from '@/pages/account/AccountRequestDetailPage'
-import ChangePasswordPage from '@/pages/account/ChangePasswordPage'
-import AccountSettingsPage from '@/pages/account/AccountSettingsPage'
+const AdminLayout = lazy(() => import('@/modules/admin/AdminLayout'))
+const AdminDashboardPage = lazy(() => import('@/pages/admin/AdminDashboardPage'))
+const AdminVendorsPage = lazy(() => import('@/pages/admin/AdminVendorsPage'))
+const AdminVendorDetailPage = lazy(() => import('@/pages/admin/AdminVendorDetailPage'))
+const AdminDeliveriesPage = lazy(() => import('@/pages/admin/AdminDeliveriesPage'))
+const AdminOrdersPage = lazy(() => import('@/pages/admin/AdminOrdersPage'))
+const AdminPayoutsPage = lazy(() => import('@/pages/admin/AdminPayoutsPage'))
+const AdminListingsPage = lazy(() => import('@/pages/admin/AdminListingsPage'))
+const AdminReviewsPage = lazy(() => import('@/pages/admin/AdminReviewsPage'))
+const AdminStaffPage = lazy(() => import('@/pages/admin/AdminStaffPage'))
+const AdminDriverApplicationsPage = lazy(() => import('@/pages/admin/AdminDriverApplicationsPage'))
+const ApplyLogisticsPage = lazy(() => import('@/pages/auth/ApplyLogisticsPage'))
+const ForgotPasswordPage = lazy(() => import('@/pages/auth/ForgotPasswordPage'))
+const AccountReturnsPage = lazy(() => import('@/pages/account/AccountReturnsPage'))
+const AccountReturnNewPage = lazy(() => import('@/pages/account/AccountReturnNewPage'))
+const AccountReturnDetailPage = lazy(() => import('@/pages/account/AccountReturnDetailPage'))
+const AccountSupportPage = lazy(() => import('@/pages/account/AccountSupportPage'))
+const AccountSupportNewPage = lazy(() => import('@/pages/account/AccountSupportNewPage'))
+const AccountSupportThreadPage = lazy(() => import('@/pages/account/AccountSupportThreadPage'))
+const VendorReturnsPage = lazy(() => import('@/pages/vendor/VendorReturnsPage'))
+const AdminReturnsPage = lazy(() => import('@/pages/admin/AdminReturnsPage'))
+const AdminSupportPage = lazy(() => import('@/pages/admin/AdminSupportPage'))
+const AdminRequestsPage = lazy(() => import('@/pages/admin/AdminRequestsPage'))
+const RequestNewPage = lazy(() => import('@/pages/requests/RequestNewPage'))
+const AccountRequestsPage = lazy(() => import('@/pages/account/AccountRequestsPage'))
+const AccountRequestDetailPage = lazy(() => import('@/pages/account/AccountRequestDetailPage'))
+const ChangePasswordPage = lazy(() => import('@/pages/account/ChangePasswordPage'))
+const AccountSettingsPage = lazy(() => import('@/pages/account/AccountSettingsPage'))
 
-import CheckoutPage from '@/pages/checkout/CheckoutPage'
-import CheckoutReturnPage from '@/pages/checkout/CheckoutReturnPage'
-import AccountOrdersPage from '@/pages/account/AccountOrdersPage'
-import AccountOrderDetailPage from '@/pages/account/AccountOrderDetailPage'
-import VendorProfilePage from '@/pages/public/VendorProfilePage'
+const CheckoutPage = lazy(() => import('@/pages/checkout/CheckoutPage'))
+const CheckoutReturnPage = lazy(() => import('@/pages/checkout/CheckoutReturnPage'))
+const AccountOrdersPage = lazy(() => import('@/pages/account/AccountOrdersPage'))
+const AccountOrderDetailPage = lazy(() => import('@/pages/account/AccountOrderDetailPage'))
+const VendorProfilePage = lazy(() => import('@/pages/public/VendorProfilePage'))
 
-import LoginPage from '@/pages/auth/LoginPage'
-import RegisterPage from '@/pages/auth/RegisterPage'
+const LoginPage = lazy(() => import('@/pages/auth/LoginPage'))
+const RegisterPage = lazy(() => import('@/pages/auth/RegisterPage'))
 
 import type { Role } from '@/types'
 
@@ -127,6 +127,7 @@ export default function App() {
     <>
       <ScrollToTop />
 
+      <Suspense fallback={<div className="min-h-[60vh]" aria-busy="true" />}>
       <Routes>
         <Route element={<PublicLayout />}>
           {/* Storefront */}
@@ -285,6 +286,7 @@ export default function App() {
           <Route path="forgot-password" element={<ForgotPasswordPage />} />
         </Route>
       </Routes>
+      </Suspense>
     </>
   )
 }

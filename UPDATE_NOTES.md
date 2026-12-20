@@ -209,3 +209,10 @@ review/recommendation thresholds, starting trust score.
   verified phone number. A rejection needs a reason the applicant can read, and they may re-apply.
 - KNOWN GAP: documents are recorded by file name and size only, for drivers and for vendors. Real identity checks need private
   file storage (e.g. a private S3 bucket with short-lived links). Until then, staff must collect and check documents another way.
+
+## Hardening before launch
+
+- Security scan of the public repo and its full history: no keys or secrets found.
+- `npm audit`: 0 vulnerabilities (React Router 7.18.8, Vite 8). The website's `<BrowserRouter>` no longer needs the old "future" flags.
+- Pages now load on demand: the main file dropped from 808 kB to 367 kB. A tab left open across a deploy reloads once to pick up the new version.
+- `npm run backup` (in `backend`) makes a consistent copy of the database. `docs/LAUNCH.md` is the launch checklist.

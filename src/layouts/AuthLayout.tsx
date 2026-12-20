@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { Outlet } from 'react-router-dom'
 import Logo from '@/components/brand/Logo'
 import { IMAGES } from '@/data/images'
@@ -134,7 +135,9 @@ export default function AuthLayout() {
           </div>
 
           {/* Auth content */}
-          <Outlet />
+          <Suspense fallback={<div className="min-h-[50vh]" aria-busy="true" />}>
+            <Outlet />
+          </Suspense>
 
           {/* Security reassurance */}
           <div className="mt-12 flex items-center justify-center gap-2 border-t border-ink/[0.07] pt-5">

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentType } from 'react'
+import { useEffect, useState, type ComponentType, Suspense } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ExternalLink, LogOut, Menu, X } from 'lucide-react'
 
@@ -187,7 +187,9 @@ export default function PortalLayout({ title, nav, subtitle }: PortalLayoutProps
           id="portal-main"
           className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-8 sm:py-10 lg:px-10 lg:py-12"
         >
-          <Outlet />
+          <Suspense fallback={<div className="min-h-[50vh]" aria-busy="true" />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
 

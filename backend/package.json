@@ -12,7 +12,8 @@
     "start": "node --env-file-if-exists=.env --no-warnings src/server.ts",
     "test": "node --no-warnings --test \"tests/**/*.test.ts\"",
     "typecheck": "tsc -p .",
-    "create-admin": "node --env-file-if-exists=.env --no-warnings src/scripts/create-admin.ts"
+    "create-admin": "node --env-file-if-exists=.env --no-warnings src/scripts/create-admin.ts",
+    "backup": "node --env-file-if-exists=.env --no-warnings src/scripts/backup.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
